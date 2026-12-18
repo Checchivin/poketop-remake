@@ -1,0 +1,324 @@
+{
+  "grid": [
+    "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT~~~~TTTTTTTTTTTTTTTTTT",
+    "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT~~~~TTTTTTTTTTTTTTTTTT",
+    "TT......TT..T...............T...~~~~T......T.T..T...TT",
+    "TT..................T.T.........~~~~..........T...TTTT",
+    "TT.,,,,,.T..,,,,.....T....T..TT.~~~~.....T.T.......TTT",
+    "TTT,,,,,..T.,,,,....------------~~~~-------....T....TT",
+    "TT.,,,,,..T.,,,,....----X-------~~~~-------..~~~~~..TT",
+    "TT.,,,,,...........T---...T.....~~~~........~~~~~~~.TT",
+    "TTTT..T.---------------TFFFFTT..~~~~.......~~~~~~~~~TT",
+    "TT.T....-X-------------T...T....~~~~T.T.---~~~~~~~~~TT",
+    "TT.....T---.......T.---T........~~~~.,,,--=X==~~~~~~TT",
+    "TT......--,,,.T.T...---.HHHHH...~~~~.,,,---~~~~~~~~~TT",
+    "TT......--,,,.HHHHH.---.HHHHHT..~~~~T,,,---~~~~~~~~~TT",
+    "TT..TT..--,,,.HHHHH.---.HHHHH...~~~~.,,,---.~~~~~~~.TT",
+    "TT......--,,,.HHHHH.---T-----.TT~~~~.,,,---..~~~~~T.TT",
+    "TT...HHHHH-.FFF----.-X-.,,,,,...~~~~.,,,---........TTT",
+    "TT..FFFHHH-.....T...---TFFFFT...~~~~.T..----------..TT",
+    "TT.--HHHHH-------------------X--====--------------..TT",
+    "TT.-----------------------------====--------------..TT",
+    "TT.-----------------------------~~~~----------,,,,,TTT",
+    "TT......---...-X....---........T~~~~....---...,,,,,.TT",
+    "TT..,,,,---.T.--....-HHHHH......~~~~....HHHHH.,,,,,.TT",
+    "TT.T,,,,---T..--....-HHHHH..TT.T~~~~T...HHHHH.,,,,,.TT",
+    "TT.T,,,,---...-------HHHHH..T.T.~~~~....HHHHH.,,,,,.TT",
+    "TT..,,,,---..T---------X--,,,,,.~~~~.TFF---FFF.T....TT",
+    "TT..,,,,---.........---...,,,,,.~~~~..T.---T.....T..TT",
+    "TT..T...--HHHHHTFFF.---T..,,,,,.~~~~....---.........TT",
+    "TT......--HHHHH-----------------====-X----------T...TT",
+    "TTT..T.T--HHHHH,,,,-------------====------------....TT",
+    "TT......T.-----,,,,.---.TT....T.~~~~.,,,,,,,.....T..TT",
+    "TT..T....T..T..,,,,T---..T......~~~~.,,,,,,,......TTTT",
+    "TT..T.........T,,,,.---T.......T~~~~.,,,,,,,..T.....TT",
+    "TT........T.T.............T.T...~~~~.T............T.TT",
+    "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT~~~~TTTTTTTTTTTTTTTTTT",
+    "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT~~~~TTTTTTTTTTTTTTTTTT"
+  ],
+  "houses": [
+    [
+      16,
+      14,
+      0
+    ],
+    [
+      26,
+      13,
+      1
+    ],
+    [
+      23,
+      23,
+      2
+    ],
+    [
+      42,
+      23,
+      0
+    ],
+    [
+      12,
+      28,
+      1
+    ],
+    [
+      7,
+      17,
+      2
+    ]
+  ],
+  "species": [
+    [
+      "Sprig",
+      "Leaf",
+      "A little horned hare. Fresh leaves grow between its ears."
+    ],
+    [
+      "Cinder",
+      "Fire",
+      "This bright fox keeps campfires warm on rainy nights."
+    ],
+    [
+      "Skim",
+      "Water",
+      "A tiny finch that skips stones with its tail."
+    ],
+    [
+      "Bongo",
+      "Beat",
+      "A pup who can turn any old log into a drum."
+    ],
+    [
+      "Pip",
+      "Leaf",
+      "This shy frog sings along with the pond reeds."
+    ],
+    [
+      "Mothi",
+      "Moon",
+      "A night moth that stores moonlight in its wings."
+    ],
+    [
+      "Peb",
+      "Stone",
+      "A round little rock with a very soft heart."
+    ],
+    [
+      "Blip",
+      "Water",
+      "A river slime who travels inside bubbles."
+    ],
+    [
+      "Luma",
+      "Moon",
+      "The last light on the hill belongs to this star cat."
+    ]
+  ],
+  "objects": [
+    {
+      "id": "scout",
+      "kind": "story",
+      "x": 21,
+      "y": 15,
+      "label": "Scout Mae",
+      "s": 4
+    },
+    {
+      "id": "log",
+      "kind": "story",
+      "x": 9,
+      "y": 9,
+      "label": "Red log",
+      "s": 3
+    },
+    {
+      "id": "pond",
+      "kind": "story",
+      "x": 43,
+      "y": 10,
+      "label": "Reed Pond",
+      "s": 4
+    },
+    {
+      "id": "ferry",
+      "kind": "story",
+      "x": 37,
+      "y": 27,
+      "label": "Boatman Sol",
+      "s": 5
+    },
+    {
+      "id": "hill",
+      "kind": "story",
+      "x": 24,
+      "y": 6,
+      "label": "Star shrine",
+      "s": 8
+    },
+    {
+      "id": "shop",
+      "kind": "shop",
+      "x": 23,
+      "y": 24,
+      "label": "Pip's Pantry",
+      "s": 2
+    },
+    {
+      "id": "well",
+      "kind": "well",
+      "x": 15,
+      "y": 20,
+      "label": "Spring",
+      "s": 0
+    },
+    {
+      "id": "sign",
+      "kind": "sign",
+      "x": 29,
+      "y": 17,
+      "label": "Trail sign",
+      "s": 0
+    },
+    {
+      "id": "w0",
+      "kind": "wild",
+      "x": 13,
+      "y": 13,
+      "label": "Mothi",
+      "s": 5
+    },
+    {
+      "id": "w1",
+      "kind": "wild",
+      "x": 27,
+      "y": 19,
+      "label": "Peb",
+      "s": 6
+    },
+    {
+      "id": "w2",
+      "kind": "wild",
+      "x": 39,
+      "y": 17,
+      "label": "Blip",
+      "s": 7
+    },
+    {
+      "id": "w3",
+      "kind": "wild",
+      "x": 9,
+      "y": 26,
+      "label": "Cinder",
+      "s": 1
+    },
+    {
+      "id": "w4",
+      "kind": "wild",
+      "x": 21,
+      "y": 30,
+      "label": "Sprig",
+      "s": 0
+    },
+    {
+      "id": "w5",
+      "kind": "wild",
+      "x": 46,
+      "y": 26,
+      "label": "Skim",
+      "s": 2
+    },
+    {
+      "id": "w6",
+      "kind": "wild",
+      "x": 17,
+      "y": 7,
+      "label": "Pip",
+      "s": 4
+    },
+    {
+      "id": "w7",
+      "kind": "wild",
+      "x": 43,
+      "y": 5,
+      "label": "Luma",
+      "s": 8
+    }
+  ],
+  "quests": [
+    [
+      "The lost bell",
+      "Talk to Scout Mae at camp.",
+      "scout"
+    ],
+    [
+      "The lost bell",
+      "Find the red log in the west woods.",
+      "log"
+    ],
+    [
+      "The lost bell",
+      "Help the pup ring the bell.",
+      "log"
+    ],
+    [
+      "The ferry song",
+      "Visit the frog at Reed Pond.",
+      "pond"
+    ],
+    [
+      "The ferry song",
+      "Bring the song to Boatman Sol.",
+      "ferry"
+    ],
+    [
+      "The last star",
+      "Find the shrine on the north trail.",
+      "hill"
+    ],
+    [
+      "The last star",
+      "Return to Scout Mae for your medal.",
+      "scout"
+    ],
+    [
+      "Mossbank heroes",
+      "Befriend the wild creatures or explore together.",
+      null
+    ]
+  ],
+  "spawns": [
+    [
+      20,
+      18
+    ],
+    [
+      22,
+      18
+    ],
+    [
+      19,
+      17
+    ],
+    [
+      23,
+      17
+    ],
+    [
+      20,
+      19
+    ],
+    [
+      22,
+      19
+    ],
+    [
+      18,
+      18
+    ],
+    [
+      24,
+      18
+    ]
+  ]
+}

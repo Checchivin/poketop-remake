@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#184d46">
+<link rel="icon" href="mark.svg">
+<link rel="stylesheet" href="game.css">
+<title>Poketop • Mossbank Valley</title>
+</head>
+<body>
+<canvas id="land" aria-label="Mossbank Valley. Tap the ground to walk or use the arrow keys."></canvas>
+<section id="welcome">
+ <form id="entry" class="panel" autocomplete="off">
+  <header class="mast"><img src="mark.svg" alt=""><h1>Poketop</h1></header>
+  <div class="eyebrow">MOSSBANK VALLEY</div>
+  <div id="mode" class="tabs" hidden><button type="button" data-mode="create">New player</button><button type="button" data-mode="login">Sign in</button></div>
+  <h2 id="first">Starting the trail…</h2>
+  <div class="inputs"><label>Player name<input id="player" maxlength="16" required placeholder="Your name" autocomplete="off"></label>
+  <label>4-digit PIN<input id="pin" required type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="••••" autocomplete="off"></label></div>
+  <div id="newfields">
+   <label id="tablecode" hidden>Table code<input id="code" maxlength="4" placeholder="From your guide"></label>
+   <h3>Choose your explorer</h3><div id="heroes" class="selector"></div>
+   <h3>Pick a partner</h3><div id="pets" class="selector"></div>
+  </div>
+  <p id="intro"></p>
+  <div role="alert" id="error"></div>
+  <button id="enter" class="primary" disabled>Enter valley</button>
+ </form>
+</section>
+<div id="game" hidden>
+ <header id="bar">
+  <div class="brand"><img src="mark.svg" alt="">Poketop</div>
+  <span id="region">Mossbank</span>
+  <div class="grow"></div>
+  <button id="invite" data-do="people"></button>
+  <button data-do="sound" id="sound" aria-label="Toggle sound"></button>
+  <button id="profile" data-do="profile"></button>
+ </header>
+ <aside>
+  <div class="questBox"><div class="eyebrow" id="chapter"></div><h2 id="title"></h2><p id="objective"></p><button class="primary" data-do="track" id="track"></button></div>
+  <div class="partySection"><div class="split"><h3>Players</h3><button class="minor" data-do="people" id="count"></button></div><div id="party"></div></div>
+  <div class="logSection"><h3>Trail log</h3><div id="log"></div></div>
+  <button data-do="gm" class="guideBtn" hidden></button>
+ </aside>
+ <section id="field">
+  <button id="miniQuest" data-do="story"></button>
+  <div id="zoom"><button data-do="zoomin" aria-label="Zoom in">+</button><button data-do="zoomout" aria-label="Zoom out">−</button></div>
+  <button id="action" data-do="interact" class="gold" hidden></button>
+  <div id="pad"><button data-dir="N" aria-label="North">▲</button><button data-dir="W" aria-label="West">◀</button><button data-dir="S" aria-label="South">▼</button><button data-dir="E" aria-label="East">▶</button></div>
+  <button id="group" data-do="group" hidden></button><button id="notice" data-do="message" hidden></button>
+  <div id="paused" hidden>Camp break · waiting for the guide</div>
+ </section>
+ <nav id="tools"></nav>
+</div>
+<section id="shade" hidden><article role="dialog" aria-modal="true" aria-labelledby="heading" class="panel" id="sheet"></article></section>
+<div id="toast" role="status" hidden></div>
+<script src="art.js"></script>
+<script src="map.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
