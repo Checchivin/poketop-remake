@@ -29,6 +29,16 @@ function trainer(g,x,y,i,face='S',step=0){
  pixels(g,x-8,y-22-(step%2),[...top,...mid,...body,...feet],pal,face==='W')
 }
 function critter(g,x,y,i,bounce=0){
+ if(world.catalog[i]?.key==='wick'){
+  const h=Math.max(0,bounce-1)
+  shadow(g,x,y,8)
+  pixels(g,x-9,y-13-h,[
+   '     kkkkk        ','   kkgggggkk      ','  kggllhggggk k k ','  kgllgggdlkk kyk ',
+   ' kgllghhgdkgkkkyk ',' kglhgggddkgckyck ',' kglgddgddkcacyck ',
+   '  kgdddddkcccccck ',' kkkkkkkkcccccck  ',' kcccccccccccck   ','  kkkkkkkkkkkk    '
+  ],{k:'#293343',g:'#e2ad55',l:'#ffe68d',h:'#fff2bf',d:'#bb6e4a',c:'#83c2a7',y:'#48666e',a:'#e5e795'})
+  return
+ }
  const p={k:ink,c:fur[i],d:shade[i],w:'#fff8d8',a:'#ffd25b',p:'#ff99a2',s:'#fff'}
  const ears=[
  ['   kk     kk   ','  kcck   kcck  ','  kcck   kcck  ','  kdckkkkcdk   '],
@@ -139,7 +149,7 @@ function scenery(w){
     b(x,y+10,24,9,'#724434');b(x,y+11,24,3,'#e19d64');b(x,y+15,24,2,'#c77945')
     for(let a of [3,15]){b(x+a,y+6,6,16,'#774433');b(x+a+1,y+7,4,13,'#df9863');b(x+a+1,y+7,4,2,'#ffdb92')}
   }
-  for(const {anchor:[hx,hy,r]} of w.doors)if(hy===j&&hx===i)cottage(x+12,y+22,r)
+  for(const {anchor} of w.doors)if(anchor?.[0]===i&&anchor[1]===j)cottage(x+12,y+22,anchor[2])
  }
  return c
 }
@@ -164,7 +174,16 @@ function drawObject(g,o,x,y,t){
   b(-2,-16,4,16,'#804432');b(-11,-19,22,13,'#593537');b(-10,-18,20,10,'#ffc477')
   if(o.id==='pantry_sign'){oval(g,x,y-12,4,3,'#ed454c');b(0,-18,4,3,'#427d39')}
   else{b(-6,-14,11,2,ink);b(3,-16,2,6,ink);b(5,-15,2,4,ink)}break
- case 'door':drawDoor(g,o,x,y);break
+ case 'door':
+  if(o.mode==='ferry'||o.mode==='road')drawRoutePost(g,o,x,y)
+  else drawDoor(g,o,x,y)
+  break
+ case 'nella': trainer(g,x,y,4);b(-8,-22,15,2,'#d8bd80');break
+ case 'iona': trainer(g,x,y,5);b(-6,-20,12,2,'#ffca79');break
+ case 'marsh_sign':drawRoutePost(g,o,x,y);break
+ case 'letter':
+  b(-8,-7,16,9,'#483c41');b(-7,-7,14,7,'#fff0bc');b(-1,-3,3,3,'#b94f55');break
+ case 'lamps':case 'nest':break
  case 'leader':
   trainer(g,x,y,3);b(-7,-21,14,2,'#f6c763');break
  case 'shop':
@@ -175,7 +194,13 @@ function drawObject(g,o,x,y,t){
   trainer(g,x,y,1);instrument(g,'drum',x+14,y+3);break
  case 'instrument':instrument(g,o.id,x,y);break
  case 'board': case 'books': case 'ferrylog': case 'cargo':break
- case 'wild':case 'pond':critter(g,x,y,o.s,Math.round(1+Math.sin(t/270+x*.03)))
+ case 'wild':case 'pond':
+  if(world.catalog[o.s]?.key==='wick'){
+   const offset=Math.round(3*Math.sin(t/2100))
+   oval(g,x+offset-3,y-8,8,5,'#ffdb7544')
+   critter(g,x+offset,y,o.s,1)
+  }else critter(g,x,y,o.s,Math.round(1+Math.sin(t/270+x*.03)))
+  break
  }
 }
 function label(g,x,y,txt,col=ink,bg='#fff9db'){
@@ -201,6 +226,7 @@ const roomColors={
  pantry:  ['#263d42','#346467','#95cab5','#7c6553','#cba876','#f8e1a6','#488779','#fff1bb'],
  boats:   ['#203b46','#375b65','#82a4a8','#68504b','#ab8064','#d2b187','#377c8f','#bdd7c6'],
  library: ['#373147','#665271','#b9a7ad','#6b5249','#a17a63','#d6b58b','#665a8d','#edd2ab'],
+ lamphut: ['#292739','#654955','#cc8d72','#54434b','#af7960','#e8ad77','#537d77','#e9d396'],
  workshop:['#3f302a','#6c4936','#d49163','#6d4736','#ab724d','#e5b676','#597481','#fde1a8']
 }
 function roomPalette(theme){
@@ -258,7 +284,8 @@ function roomScenery(map){
     pantry:y===3?'counter':y===5||y===6?'basket':'shelf',
     boats:y===1?'desk':'boxes',
     library:y===4?'desk':y===7?'planter':'shelf',
-    workshop:y===1?'bench':'drumstack'
+    workshop:y===1?'bench':'drumstack',
+    lamphut:y===1?'shelf':x===1?'chest':'basket'
    }[map.theme]
    furniture(g,i+12,j+22,type,p.wood,p.light)
   }
@@ -295,6 +322,19 @@ function roomScenery(map){
   b(102,22,60,26,'#60432f');b(104,23,56,21,'#efd998')
   b(111,34,31,3,'#64926a');b(132,28,3,9,'#64926a');b(141,29,12,2,'#c65a40')
   b(151,26,2,8,'#c65a40');b(109,29,3,3,'#de9b53')
+ }
+ if(map.theme==='lamphut'){
+  b(58,5,191,6,'#3a3341')
+  for(let i=0;i<5;i++){
+   b(65+i*37,9,1,21,'#493442')
+   b(59+i*37,27,13,13,'#513344')
+  }
+  for(const x of [34,253]){
+   b(x,45,12,17,'#263b47');b(x+1,46,10,10,'#83a58e')
+   b(x+4,48,6,7,'#455b67');b(x+6,43,2,10,'#6e7c73')
+  }
+  b(264,70,22,23,'#4c3740');b(266,71,18,20,'#9a5b4d')
+  b(270,77,10,12,'#402d3a');b(273,82,4,6,'#ef975d')
  }
  if(map.theme==='workshop'){
   for(let j=0;j<3;j++){

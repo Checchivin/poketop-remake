@@ -5,26 +5,72 @@ require_once __DIR__.'/rules.php';
 function game_world(): array {
     static $w;
     if($w!==null) return $w;
-    $w=json_decode(file_get_contents(__DIR__.'/world.json'),true,512,JSON_THROW_ON_ERROR);
-    $outside=$w['outdoors'];
-    $w['maps']=[$outside=>['name'=>'Mossbank','theme'=>'outdoors',
-        'grid'=>$w['grid'],'objects'=>$w['objects'],'doors'=>$w['doors']]]+$w['rooms'];
-    foreach($w['maps'] as $id=>&$map){
+    $data=json_decode(file_get_contents(__DIR__.'/world.json'),true,512,JSON_THROW_ON_ERROR);
+    $home=$data['outdoors'];
+    $regions=[$data['region']['id']=>$data['region']];
+    $maps=[$home=>['name'=>'Mossbank','theme'=>'outdoors','type'=>'exterior',
+        'grid'=>$data['grid'],'objects'=>$data['objects'],'doors'=>$data['doors'],'spawns'=>$data['spawns']]]+$data['rooms'];
+    foreach($maps as &$map) $map['region']=$data['region']['id'];
+    unset($map);
+    foreach($data['regionFiles'] as $file){
+        $region=json_decode(file_get_contents(__DIR__.'/'.$file),true,512,JSON_THROW_ON_ERROR);
+        $id=$region['region']['id'];
+        need(!isset($regions[$id]),'Duplicate region ID.',503);
+        $regions[$id]=$region['region'];
+        foreach($region['maps'] as $mid=>$map){
+            need(!isset($maps[$mid]),'Duplicate map ID.',503);
+            $map['region']=$id;
+            $maps[$mid]=$map;
+        }
+        foreach($region['companions'] ?? [] as $companion){
+            $data['species'][]=$companion['species'];
+            unset($companion['species']);
+            if(isset($region['region']['discovery'])) $companion+=['discovery'=>$region['region']['discovery']];
+            $data['catalog'][]=$companion;
+        }
+    }
+    $keys=array_column($data['catalog'],'key');
+    need(count($keys)===count($data['species']) && count($keys)===count(array_unique($keys)),
+        'Each companion needs one catalog key.',503);
+    $indices=array_flip($keys);
+    $exits=[];
+    $ids=[];
+    foreach($maps as $id=>&$map){
         $map['id']=$id;
         $map['width']=strlen($map['grid'][0]);
         $map['height']=count($map['grid']);
-        if($id!==$outside){
-            foreach($w['doors'] as $door){
-                if($door['to']===$id){ $map['entry']=$door['land']; break; }
-            }
+        need((bool)preg_match('/^[a-z]+$/D',$id) && isset($regions[$map['region']]) &&
+            in_array($map['type'],['interior','exterior'],true),'A map has an invalid ID, region or type.',503);
+        foreach(($map['spawns'] ?? [$map['entry']]) as $entry){
+            need(walkable($map,...$entry),'A map entry is blocked.',503);
         }
         foreach(['objects','doors'] as $kind){
-            foreach($map[$kind] as &$o) $o['map']=$id;
+            foreach($map[$kind] as &$o){
+                need(!isset($ids[$o['id']]) && isset($map['grid'][$o['y']][$o['x']]),
+                    'Duplicate or misplaced map object.',503);
+                $ids[$o['id']]=true;
+                $o['map']=$id;
+                if(isset($o['speciesKey'])){
+                    need(isset($indices[$o['speciesKey']]),'Unknown wild companion.',503);
+                    $o['s']=$indices[$o['speciesKey']];
+                }
+                if($kind==='doors') $exits[$o['id']]=$o;
+            }
             unset($o);
         }
     }
-    unset($map,$w['grid'],$w['objects'],$w['doors'],$w['rooms']);
-    return $w;
+    unset($map);
+    foreach($exits as $id=>$exit){
+        $back=$exits[$exit['reverse']] ?? [];
+        need(in_array($exit['mode'],['door','road','ferry','tunnel','lift'],true) &&
+            ($back['reverse'] ?? null)===$id && $back['map']===$exit['to'] && $back['to']===$exit['map'] &&
+            $back['mode']===$exit['mode'] && ($back['unlock'] ?? null)===($exit['unlock'] ?? null) &&
+            walkable($maps[$exit['to']],...$exit['land']) &&
+            walkable($maps[$exit['map']],$exit['x'],$exit['y'],isset($exit['unlock'])),
+            'An exit needs a reciprocal route and a clear landing.',503);
+    }
+    unset($data['region'],$data['regionFiles'],$data['grid'],$data['objects'],$data['doors'],$data['rooms']);
+    return $w=$data+['regions'=>$regions,'maps'=>$maps];
 }
 
 function save_file(): string {

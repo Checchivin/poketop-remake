@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#184d46">
 <link rel="icon" href="mark.svg">
-<link rel="stylesheet" href="game.css?v=0.2.0">
-<title>Poketop • Mossbank Valley</title>
+<link rel="stylesheet" href="game.css?v=0.3.0">
+<title>Poketop • Bellwater</title>
 </head>
 <body>
 <canvas id="land" aria-label="Mossbank Valley. Tap the ground to walk or use the arrow keys."></canvas>
@@ -55,10 +55,15 @@
  <nav id="tools"></nav>
 </div>
 <section id="shade" hidden><article role="dialog" aria-modal="true" aria-labelledby="heading" class="panel" id="sheet"></article></section>
+<div id="crossing" hidden><div class="ferryWake" aria-hidden="true"></div><p id="crossingName" role="status"></p><button class="minor" data-do="skipCrossing">Skip crossing</button></div>
+<div id="stampNotice" role="status" hidden></div>
 <div id="song" role="status" hidden>♫ The Mossbank band is playing! <span id="songPulse" aria-hidden="true"></span></div>
 <div id="toast" role="status" hidden></div>
-<script src="art.js?v=0.2.0"></script>
-<script src="map.js?v=0.2.0"></script>
-<script src="game.js?v=0.2.0"></script>
+<script src="art.js?v=0.3.0"></script>
+<script src="marsh.js?v=0.3.0"></script>
+<script src="map.js?v=0.3.0"></script>
+<script src="atlas.js?v=0.3.0"></script>
+<script src="lantern.js?v=0.3.0"></script>
+<script src="game.js?v=0.3.0"></script>
 </body>
 </html>

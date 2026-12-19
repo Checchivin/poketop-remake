@@ -1,27 +1,27 @@
 <?php
 declare(strict_types=1);
 
-const SAVE_SCHEMA = 2;
+const SAVE_SCHEMA = 3;
 
 function music_state(bool $stamp = false, int $performances = 0): array {
     return ['stage'=>0, 'finder'=>null, 'drummer'=>null, 'stamp'=>$stamp, 'performances'=>$performances];
 }
 
-function walkable(array $map, int $x, int $y): bool {
+function walkable(array $map, int $x, int $y, bool $lantern = false): bool {
     return $x>=0 && $y>=0 && isset($map['grid'][$y][$x]) &&
-        strpos('.,-=res+',$map['grid'][$y][$x])!==false;
+        strpos($lantern?'.,-=res+g':'.,-=res+',$map['grid'][$y][$x])!==false;
 }
 function nearby(array $p, array $o): bool {
     return max(abs($p['x']-$o['x']),abs($p['y']-$o['y']))<=1;
 }
-function reachable(array $map, array $start): array {
+function reachable(array $map, array $start, bool $lantern = false): array {
     $queue=[$start];
     $seen=[implode(',', $start)=>true];
     for($i=0;$i<count($queue);$i++){
         [$x,$y]=$queue[$i];
         foreach([[0,-1],[1,0],[0,1],[-1,0]] as [$dx,$dy]){
             $nx=$x+$dx; $ny=$y+$dy;
-            if(isset($seen["$nx,$ny"]) || !walkable($map,$nx,$ny)) continue;
+            if(isset($seen["$nx,$ny"]) || !walkable($map,$nx,$ny,$lantern)) continue;
             $seen["$nx,$ny"]=true;
             $queue[]=[$nx,$ny];
         }
@@ -40,9 +40,9 @@ function place(array &$p, string $map, array $tile, string $face): void {
     unset($p['_moved']);
 }
 function needs_upgrade(array $t): bool {
-    if(($t['schema'] ?? 0)!==SAVE_SCHEMA) return true;
+    if(($t['schema'] ?? 0)!==SAVE_SCHEMA || !isset($t['discoveries'],$t['lantern'],$t['music'])) return true;
     foreach($t['players'] as $p){
-        if(!isset($p['map'],$p['loc'])) return true;
+        if(!isset($p['map'],$p['loc'],$p['firstMeetings'])) return true;
     }
     return false;
 }
@@ -51,18 +51,21 @@ function upgrade_table(array &$t, array $w): bool {
     $outside=$w['outdoors'];
     $t['schema']=SAVE_SCHEMA;
     $t['music']=$t['music'] ?? music_state();
+    $t['discoveries']=$t['discoveries'] ?? initial_discoveries();
+    $t['lantern']=$t['lantern'] ?? lantern_state();
     foreach($t['players'] as $i=>&$p){
         $map=$p['map'] ?? $outside;
         $p['map']=$map;
         $p['loc']=$p['loc'] ?? 0;
-        if(!isset($w['maps'][$map])){
+        $p['firstMeetings']=$p['firstMeetings'] ?? [];
+        if(!is_string($map) || !isset($w['maps'][$map])){
             place($p,$outside,$w['spawns'][$i],'S');
             $changed=true;
-        } elseif(!walkable($w['maps'][$map],$p['x'],$p['y'])){
+        } elseif(!walkable($w['maps'][$map],$p['x'],$p['y'],$t['lantern']['stamp'])){
             $start=$map===$outside?$w['spawns'][$i]:$w['maps'][$map]['entry'];
             $closest=$start;
             $best=PHP_INT_MAX;
-            foreach(reachable($w['maps'][$map],$start) as [$x,$y]){
+            foreach(reachable($w['maps'][$map],$start,$t['lantern']['stamp']) as [$x,$y]){
                 $distance=abs($p['x']-$x)+abs($p['y']-$y);
                 if($distance<$best){ $closest=[$x,$y]; $best=$distance; }
             }
@@ -90,6 +93,25 @@ function local_action(array $t, array $p, array $a): void {
         ($a['loc'] ?? null)===$p['loc'] && ($a['from'] ?? null)===[$p['x'],$p['y']],
         'Your previous action has ended. Try again from here.');
 }
+function exit_usable(array $exit,array $t): bool {
+    return !isset($exit['unlock']) || ($exit['unlock']==='lantern' && $t['lantern']['stamp']);
+}
+function cross_exit(array &$t,array &$p,array $exit,array $a,array $w): array {
+    need($exit['kind']==='door' && !array_diff_key($a,array_flip(['cmd','id','round','map','loc','from'])),
+        'Choose a known doorway.');
+    need(exit_usable($exit,$t),'The lantern path is still dark. Follow the main plank trail.');
+    [$x,$y]=$exit['land'];
+    need(walkable($w['maps'][$exit['to']],$x,$y,$t['lantern']['stamp']),'The doorway is blocked.');
+    if($exit['mode']==='ferry') learn_ticket($t);
+    $region=$w['regions'][$w['maps'][$exit['to']]['region']];
+    if(isset($region['discovery']) && empty($t['discoveries'][$region['discovery']])){
+        $t['discoveries'][$region['discovery']]=true;
+        record_event($t,$p['name'].' reached '.$region['name'].'. The atlas has a new shore!');
+    }
+    place($p,$exit['to'],$exit['land'],$exit['face']);
+    return [];
+}
+
 function music_action(array &$t, array $p, array $o, array $a): array {
     $music=&$t['music'];
     $stage=$music['stage'];

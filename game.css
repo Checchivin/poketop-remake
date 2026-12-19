@@ -179,3 +179,35 @@ svg{width:22px;height:22px;flex-shrink:0}
 @media(max-width:940px),(max-height:590px){
  #arrival{right:59px;top:57px;font-size:13px}
 }
+
+.atlasTabs{display:grid;grid-template-columns:repeat(3,1fr);background:#eee4c7;padding:4px;border-radius:12px;gap:3px}
+.atlasTabs button{min-height:43px;font-weight:bold}
+.atlasTabs button[aria-pressed="true"]{background:#fff5d9;box-shadow:0 0 0 1px #b09364;color:#503e32}
+#atlasArt{width:100%;height:auto;margin:14px 0 10px;border:2px solid #745b42;border-radius:11px;image-rendering:auto}
+.atlasPlaces{display:grid;gap:8px;margin-top:8px}
+.atlasPlaces button{justify-content:flex-start;background:#f6e9c9;border-color:#745b42}
+.atlasPlaces strong{color:#75563c;background:#e9d6a6;padding:4px 7px;border-radius:6px}
+.atlasHere{display:flex;align-items:center;min-height:44px;padding:7px;border-radius:9px;background:#e4eedc}
+#atlasRoute .small{margin-bottom:5px}
+#mapParty{border-top:1px solid var(--line);margin-top:13px}
+.lampPuzzle{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:16px 0 6px}
+.lampPuzzle .lamp{min-width:0;min-height:65px;padding:5px 0;flex-direction:column;gap:2px;background:#e9e2d7;border:2px solid #7c736b;color:#4c4d54}
+.lampPuzzle .lamp span{font-size:24px}
+.lampPuzzle .lit{background:#ffdc87;border-color:#9c6c3b;color:#694938}
+.lampPuzzle .lit:disabled{opacity:.85}
+.friendCard{display:grid;grid-template-columns:58px 1fr;gap:10px;padding:9px;margin:8px 0;border-radius:13px;background:#f1eedb}
+.friendCard h3{margin:0 0 2px!important}
+.friendCard>div{min-width:0}
+.friendCard.unknown img{filter:brightness(.25) grayscale(1);opacity:.62}
+#sheet .friendCard p{font-size:14px;margin:4px 0}
+.friendCard small{display:block;color:#556b61}
+#stampNotice{position:fixed;z-index:11;left:50%;transform:translateX(-50%);top:calc(var(--bar) + 8px);
+ width:max-content;max-width:92%;background:#ffe9aa;border:2px solid #8f6842;border-radius:12px;padding:8px 14px;text-align:center;pointer-events:none}
+#crossing{position:fixed;z-index:12;left:50%;top:46%;transform:translate(-50%,-50%);text-align:center;
+ min-width:min(300px,90%);background:#e0eddf;padding:15px;border:3px solid #315767;border-radius:15px;box-shadow:0 4px #315767}
+#crossing .minor{min-height:44px;margin-top:4px}
+.ferryWake{height:34px;width:100%;position:relative;overflow:hidden;background:repeating-linear-gradient(0deg,#7aafaf 0 4px,#a6cdc2 4px 7px);border-radius:6px}
+.ferryWake:after{content:'';position:absolute;top:9px;left:12%;width:37px;height:15px;background:#f0c575;border:3px solid #715348;
+ border-radius:2px 2px 12px 12px;animation:bellSail .9s linear both}
+@keyframes bellSail{from{left:9%}to{left:74%}}
+@media(prefers-reduced-motion:reduce){.ferryWake:after{animation:none}}

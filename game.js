@@ -113,16 +113,17 @@ function apply(data){
  if(data.links)links=data.links
  const previous=old?.players[old.me],changed=!old||previous.map!==me().map
  const newOuting=old&&old.round!==state.round
+ const passage=changed&&doorFlight?.to===me().map&&doorFlight.round===state.round
  if(!old){
   $('welcome').hidden=true;$('game').hidden=false
   document.body.classList.add('playing')
  }
  if(changed||newOuting){
-  stop()
+  if(passage&&!newOuting)clearMovement();else stop()
   selectMap(me().map)
   if(old){
    clearTimeout(arrivalTimer)
-   $('arrival').textContent=map.name
+   $('arrival').textContent=mapName(map.id)
    $('arrival').hidden=false
    arrivalTimer=setTimeout(()=>$('arrival').hidden=true,1450)
   }
@@ -136,8 +137,15 @@ function apply(data){
   return !q||p.map!==q.map||p.online!==q.online||p.lead!==q.lead
  })
  if(old.gmNote!==state.gmNote||Boolean(old.check)!==Boolean(state.check))resize()
- if(modal==='map'){drawMap();refreshMapParty()}
- if(modal==='people'&&rosterChanged)openPanel('people')
+ const discoveriesChanged=Object.keys(state.discoveries).some(k=>old.discoveries[k]!==state.discoveries[k])
+ const lanternProgress=old.lantern.stage!==state.lantern.stage||discoveriesChanged
+ if(modal==='map')renderAtlas()
+ if(modal==='people'&&(rosterChanged||discoveriesChanged))refreshPeople()
+ if(lanternProgress){
+  canvas.setAttribute('aria-label',mapName(map.id)+'. Tap a floor or path to walk, or use the arrow keys.')
+  if(modal==='book'||modal==='board')change($('lanternJournal'),lanternJournal())
+  lanternChanged(old)
+ }
  if(old.step!==state.step){
   if(modal==='quest')closeSheet()
   if(modal==='book'||modal==='board')openPanel(modal)
@@ -208,16 +216,17 @@ $('entry').addEventListener('submit',async e=>{
  }finally{$('enter').disabled=false}
 })
 function hud(){
- let p=me(),q=world.quests[state.step]
- $('region').textContent=connected?map.name:'Reconnecting…'
+ const p=me(),q=world.quests[state.step],track=tracking()
+ const objective=track==='music'?musicHint():track==='lantern'?lanternHint():q[1]
+ $('region').textContent=connected?mapName(map.id):'Reconnecting…'
  change($('sound'),icon(enabled?'sound':'mute'))
  $('sound').setAttribute('aria-pressed',String(enabled))
  change($('invite'),icon('party')+(state.code||'Table'))
  change($('profile'),img(p.skin,true,33)+'<span>'+esc(p.name)+'</span>')
- $('chapter').textContent='FIELD TRIP 0'+(state.step<3?1:state.step<5?2:3)+'   /   '+(state.step===7?'COMPLETE':'SHARED QUEST')
- $('title').textContent=q[0];$('objective').textContent=q[1]
+ $('chapter').textContent=track==='main'?'MOSSBANK STORY':'SHARED QUEST'
+ $('title').textContent=track==='music'?'The Missing Beat':track==='lantern'?lanternTitle:q[0];$('objective').textContent=objective
  change($('track'),trackLabel()+icon('arrow'))
- change($('miniQuest'),icon('flag')+q[1])
+ change($('miniQuest'),icon('flag')+objective)
  $('count').textContent=state.players.filter(k=>k.online).length+' online'
  change($('party'),state.players.map(k=>'<button class="partyPin" data-do="people">'+img(k.skin,true,30)+'<span>'+esc(k.name)+
   '<small>'+esc(mapName(k.map))+' · '+(k.online?'Online':'Away')+'</small></span></button>').join(''))
@@ -228,7 +237,7 @@ function hud(){
  const items=[['map','Map'],['heart','Friends'],['bag','Bag'],['book','Journal'],['dice','Roll']]
  if(state.me===0&&matchMedia('(max-width:940px),(max-height:590px)').matches)items.push(['gm','Guide'])
  change($('tools'),items.map(([n,l])=>b(n,icon(n)+l,'')).join(''))
- document.body.classList.toggle('indoors',map.id!==world.outdoors)
+ document.body.classList.toggle('indoors',map.type==='interior')
  $('paused').hidden=!state.paused
  $('group').hidden=!state.check
  if(state.check){
@@ -240,12 +249,13 @@ function hud(){
  let close=active().filter(o=>dist(o,p)<=1).sort((a,b)=>Number(b.id===goal())-Number(a.id===goal()))
  focusId=close[0]?.id
  $('action').hidden=!focusId||!!p.battle||state.paused
- $('action').textContent=focusId?(close.length>1?'Choose action':close[0].label+'  ›'):''
+ $('action').textContent=focusId?(close.length>1?'Choose action':mapLabel(close[0])+'  ›'):''
 }
-function dialog(id,title,html){
- stop();modal=id;modalLocal=actor()
+function dialog(id,title,html,keepRoute=false){
+ if(!keepRoute)stop()
+ modal=id;modalLocal=actor()
  if(window.speechSynthesis)window.speechSynthesis.cancel()
- if(['quest','info','wild','shop','message','group','book','side','practice','board'].includes(id)&&reader())html=b('read',icon('sound')+' Read with me','minor')+html
+ if(['quest','info','wild','shop','message','group','book','side','practice','board','sol','lantern','boarding','boatHelp'].includes(id)&&reader())html=b('read',icon('sound')+' Read with me','minor')+html
  $('sheet').innerHTML=b('close','×','close')+'<h2 id="heading">'+esc(title)+'</h2>'+html+'<div id="hint" role="status"></div>'
  $('sheet').querySelector('.close').setAttribute('aria-label','Close')
  $('shade').hidden=false;$('shade').scrollTop=0
@@ -253,18 +263,21 @@ function dialog(id,title,html){
 function closeSheet(){
  if(modal==='battle'&&state&&me().battle&&!state.paused){toast('Use “Leave” to end the encounter.');return}
  if(window.speechSynthesis)window.speechSynthesis.cancel()
+ if(modal==='boarding')pendingBoard=null
  modal='';$('shade').hidden=true
 }
 $('shade').addEventListener('click',e=>{if(e.target===$('shade'))closeSheet()})
 function interact(){
  let here=active().filter(o=>dist(o,me())<=1)
  if(here.length===1)visit(here[0])
- else if(here.length)dialog('here','Look around',here.map(o=>b('visit:'+o.id,o.label,'unit')).join(''))
+ else if(here.length)dialog('here','Look around',here.map(o=>b('visit:'+o.id,esc(mapLabel(o)),'unit')).join(''))
  else toast('Step next to a creature, a sign, or a guide.')
 }
 function visit(o){
  if(!o||dist(o,me())>1)return
- if(o.kind==='door')return useDoor(o)
+ if(o.kind==='door')return requestPassage(o)
+ if(o.id==='ferry')return solDialog()
+ if(['nella','marsh_sign','lamps','iona','letter','nest'].includes(o.kind))return openLantern(o)
  if(o.id===goal()){beats=0;return quest()}
  if(['leader','books','instrument','rhythm'].includes(o.kind))return openSide(o)
  if(o.kind==='board')return openPanel('board')
@@ -275,8 +288,8 @@ function visit(o){
   return dialog('shop','Pip’s Pantry',para('Two berries cost 2 coins. You have '+n+'.')+(n>=2?note('How many coins will you have left?')+row(...[n-1,n-2,n].sort(()=>Math.random()-.5).map(k=>b('buy:'+k,k+' coins'))):small('Make a new friend to earn three coins.')))
  }
  if(o.kind==='well')return dialog('spring','The spring',para('Pick berries beside the cool water. Refill your bag up to two berries.')+row(b('start:well','Pick berries','primary')))
- let words={scout:'Follow the little gold flag in your journal. I’ll meet you back here!',log:'The old log makes a deep drum sound. Tap, tap!',pond:'The reeds sway. A frog hums a tune.',ferry:'Two little boats bob against the dock.',hill:'The star watches over the valley.',sign:'West to Rustle Woods. East to Reed Pond. South to the pantry.',pantry_sign:'Two berries for two coins. Walk through the cottage door to meet Pip.'}
- dialog('info',o.label,para(words[o.id])+note(world.quests[state.step][1])+row(b('track',goal()?'Follow quest':'Open map','primary')))
+ let words={scout:'Follow the little gold flag in your journal. I’ll meet you back here!',log:'The old log makes a deep drum sound. Tap, tap!',pond:'The reeds sway. A frog hums a tune.',hill:'The star watches over the valley.',sign:'West to Rustle Woods. East to Reed Pond. South to the pantry.',pantry_sign:'Two berries for two coins. Walk through the cottage door to meet Pip.'}
+ dialog('info',o.label,para(words[o.id])+note(world.quests[state.step][1])+row(b('track',trackedPoint()?'Follow quest':'Open map','primary')))
 }
 function quest(){
  modalStep=state.step
@@ -305,29 +318,6 @@ function battle(){
  '<p class="big">'+a.prompt+' = ?</p>'+row(...choices.map(n=>b('hit:'+n,n,'gold')))+
  row(b('duel:roll','Roll a die'),p.berries?b('duel:berry','Berry × '+p.berries):'')+
  small('Roll 4+ to remove two dots, otherwise one. A berry removes three.')+row(b('duel:leave','Leave','minor'),state.me===0?b('pauseBattle','Pause table','minor'):''))
-}
-function drawMap(){
- const m=$('overview'),g=m.getContext('2d')
- m.width=bg.width;m.height=bg.height
- g.drawImage(bg,0,0)
- for(let o of active()){
-  const x=o.x*24+12,y=o.y*24+12
-  const radius=map.id===world.outdoors?11:4
-  oval(g,x,y,radius+2,radius+2,ink);oval(g,x,y,radius,radius,(o.id===goal()||goal()&&o.id===nextDoor(world.outdoors)?.id)?'#ffcc16':o.kind==='wild'?'#ffeae0':'#88f4c6')
- }
- for(const q of state.players.filter(p=>p.online&&p.map===map.id)){
-  const x=q.x*24+12,y=q.y*24+12
-  const radius=map.id===world.outdoors?17:6
-  oval(g,x,y,radius+2,radius+2,ink);oval(g,x,y,radius,radius,q.id===state.me?'#eb5446':'#54b2ff')
- }
-}
-function trackLabel(){
- if(!goal())return 'Explore map'
- return map.id===world.outdoors?'Walk to '+esc(anywhere(goal()).label):'Head outside to '+esc(anywhere(goal()).label)
-}
-function refreshMapParty(){
- const panel=$('mapParty')
- if(panel)change(panel,small(state.players.map(p=>esc(p.name)+' · '+esc(mapName(p.map))+' · '+(p.online?'Online':'Away')).join('<br>')))
 }
 let sideObject,demonstrating=false,workDemo=0
 const musicHint=()=>[
@@ -433,7 +423,8 @@ function workshopAction(action){
 function boatPractice(o){
  dialog('practice',o.label,para('“Today we carried eight seed boxes across the water. Each boat has room for five.”')+
   note('Put some boxes in the first boat. How many can go in it so both boats can carry the load?')+
-  dots(8,8)+row(...[2,3,4,5,6].map(n=>b('practiceSplit:'+n,n+' boxes'))))
+  dots(8,8)+row(...[2,3,4,5,6].map(n=>b('practiceSplit:'+n,n+' boxes')))+
+  row(b('boatHelp','Read the lantern note','minor')))
 }
 function checkSplit(first){
  const second=8-first
@@ -459,13 +450,7 @@ function openPanel(id){
    '<label>Challenge<textarea id="challenge" rows="2" maxlength="90">Can we lift the fallen tree together?</textarea></label><label>Goal for '+n+' dice<input type="number" id="goalNumber" min="1" max="'+(6*n)+'" value="'+(3*n)+'"></label>'+
    small('If the roll falls short, invent a funny twist and keep going.')+row(b('startCheck','Invite the party','primary')))
  }
- if(id==='map'){
-  dialog(id,map.name,'<canvas id="overview" aria-label="Map of '+esc(map.name)+'"></canvas>'+
-   small('Red marks you. Blue marks explorers here. Gold points toward the main quest.')+
-   '<div id="mapParty"></div>'+small('Pick a stop to walk there.')+
-   '<div class="trail">'+active().map(o=>b('go:'+o.id,(o.kind==='wild'?img(o.s,false,28):'')+esc(o.label),o.id===goal()?'gold':'choice')).join('')+'</div>')
-  drawMap();refreshMapParty()
- }
+ if(id==='map')showAtlas()
  if(id==='profile'){
   dialog(id,p.name,'<div class="pill">'+img(p.skin,true,62)+img(p.lead,false,62)+(state.me===0?'Guide':'Explorer')+'</div>'+para('Move with the arrow keys, WASD, the touch pad, or tap a spot on the map.')+para('Tap a creature to walk to it. Use E or the gold button nearby to interact. Press M for the map.')+small('Sign in later using this name and your four-digit PIN. Every step is saved.')+row(b('people','Players'),b('logout','Sign out')))
  }
@@ -473,23 +458,28 @@ function openPanel(id){
   const host=state.me===0
   let address=links.map(v=>'<div class="pill">'+esc(v)+'</div>').join('')
   dialog(id,host?'Invite players':'Our table',(host?para('Open this address on another device on the same Wi-Fi.')+(address||small('Use this computer’s Wi-Fi IP in place of localhost in '+esc(new URL('.',location.href).href)+'.'))+note('Choose New player. Table code <strong>'+state.code+'</strong>')+small('Each tab can play a different explorer. Use a new tab for another local player.'):'')+
-   state.players.map(q=>'<div class="unit">'+img(q.skin,true,46)+'<div>'+esc(q.name)+(q.id===0?' · Guide':'')+'<small>'+esc(mapName(q.map))+' · '+(q.online?'Online':'Away')+' · '+species(q.lead)+'</small></div>'+(q.online&&q.id!==state.me?b('follow:'+q.id,'Find','minor'):'')+'</div>').join('')+row(b('close','Back to the valley','primary')))
+   '<div id="peopleList"></div>'+row(b('close','Back to the valley','primary')))
+  refreshPeople()
  }
- if(id==='heart'||id==='bag'){
-  const team=id==='heart'
-  dialog(id,team?'Friends · '+p.team.length+' / '+world.species.length:'My bag',team?small('Pick a friend to walk with you. Discover new ones along the trail.')+p.team.map(s=>b('lead:'+s,img(s,false,58)+'<div>'+species(s)+(p.lead===s?' · Following':'')+'<small>'+world.species[s][2]+'</small></div>','unit')).join(''):
-   note(p.coins+' coins · '+p.berries+' berries · '+p.medals+' medals'+(state.music.stamp?' · Music stamp':''))+para('Give berries to wild creatures in a rhythm duel. The spring refills up to two for free.')+row(b('go:shop','Visit pantry'),b('go:well','Visit spring')))
+ if(id==='heart')dialog(id,'Friends · '+p.team.length+' / '+world.species.length,fieldGuide())
+ if(id==='bag'){
+  dialog(id,'My bag',note(p.coins+' coins · '+p.berries+' berries · '+p.medals+' medals'+
+   (state.music.stamp?' · Music stamp':'')+(state.lantern.stamp?' · Lanternfen stamp':''))+
+   para('Give berries to wild creatures in a rhythm duel. The spring refills up to two for free.')+
+   row(b('go:shop','Visit pantry'),b('go:well','Visit spring')))
  }
  if(['book','story','board'].includes(id)){
   const m=state.music
   const clue=m.finder?para('“Tap the drum. Then ring the bell.”')+small(esc(m.finder)+' found the red leaf book.'):''
   const drummer=m.drummer?small(esc(m.drummer)+' finished the five-beat rhythm.'):''
-  dialog(id==='board'?'board':'book',id==='board'?'Trail board':'Journal',small('You are in '+esc(map.name)+'.')+
-   '<h3>'+esc(q[0])+'</h3>'+note(q[1])+row(b('track',trackLabel(),'primary'))+
-   (map.id===world.outdoors?'':row(b('go:'+nextDoor(world.outdoors).id,'Walk to the exit')))+
+  dialog(id==='board'?'board':'book',id==='board'?'Trail board':'Journal',small('You are in '+esc(mapName(map.id))+'.')+
+   '<h3>Track a quest</h3>'+row(...Object.entries(trackOptions).map(([key,title])=>b('setTrack:'+key,title,tracking()===key?'gold':'choice')))+
+   '<h3>'+esc(q[0])+'</h3>'+note(q[1])+(goal()?row(b('go:'+goal(),trackLabel(anywhere(goal())),'primary')):'')+
+   (map.id===world.outdoors?'':row(b('toMap:'+world.outdoors,'Return to Mossbank')))+
    '<h3>The Missing Beat</h3>'+para(musicHint())+clue+drummer+
    (m.stamp?note('Music stamp earned. Story replay lets the band ask for help again. You keep your stamp.'): '')+
    row(b('go:'+musicStop(),'Walk to '+esc(mapName(anywhere(musicStop()).map))))+
+   '<div id="lanternJournal">'+lanternJournal()+'</div>'+
    '<h3>Our trail</h3>'+state.events.slice(-10).reverse().map(t=>small(esc(t))).join(''))
  }
  if(id==='gm'&&state.me===0){
@@ -497,6 +487,7 @@ function openPanel(id){
   row(b('pause',state.paused?'Resume':'Pause','gold'),b('gather','Gather at camp'))+
   row(state.check?b('group','View group roll','primary'):b('groupSetup','Start a group roll','primary'))+
   '<h3>The Missing Beat</h3><p class="small" id="guideMusicHint">'+musicHint()+'</p>'+row(b('musicHint','Share this hint'))+
+  '<h3>Lantern quest</h3><p class="small" id="guideLanternHint">'+lanternHint()+'</p>'+row(b('lanternHint','Share this clue'))+
   '<h3>Tell a story</h3><textarea id="narrate" rows="2" maxlength="160" placeholder="A twig snaps in the woods…">'+esc(state.gmNote)+'</textarea>'+
   row(b('guide','Show everyone','primary'),b('clear','Clear'))+
   '<h3>Wild encounters</h3>'+small('Place a creature close to you. Each explorer can make friends with it once.')+
@@ -505,11 +496,50 @@ function openPanel(id){
   row(b('grant','Give berries'),b('restart','Replay story')))
  }
 }
+function refreshPeople(){
+ if(!$('peopleList'))return
+ change($('peopleList'),state.players.map(q=>'<div class="unit">'+img(q.skin,true,46)+'<div>'+esc(q.name)+
+  (q.id===0?' · Guide':'')+'<small>'+esc(mapName(q.map))+' · '+(q.online?'Online':'Away')+' · '+species(q.lead)+'</small></div>'+
+  (q.online&&q.id!==state.me?b('follow:'+q.id,'Find','minor'):'')+'</div>').join(''))
+}
 async function action(raw){
  const [doit,v]=raw.split(':')
  if(busy&&doit!=='close'&&doit!=='sound'&&!walking)return
  if(doit==='read')return readAloud()
  if(doit==='close')return closeSheet()
+ if(doit==='atlas')return showAtlas(v,atlasRegion)
+ if(doit==='regionAtlas')return showAtlas('region',v)
+ if(doit==='cancelRoute'){stop();renderAtlas();return}
+ if(doit==='setTrack'){
+  localStorage.setItem(trackingKey(),v)
+  hud();return openPanel(modal)
+ }
+ if(doit==='helpSol')return quest()
+ if(doit==='readTicket')return readTicket()
+ if(doit==='boardFerry'&&pendingBoard){
+  const {o,continuing,local}=pendingBoard
+  closeSheet()
+  return useDoor(o,continuing,local)
+ }
+ if(doit==='skipCrossing')return endCrossing()
+ if(doit==='boatHelp')return dialog('boatHelp','Sol’s lantern note',note('“Two of five lamps already glow.”')+
+  para('Ask your explorer to count the dark lamps in the hut.')+
+  (state.me===0?row(b('shareLights','Share with the party','primary')):''))
+ if(doit==='shareLights')return act({cmd:'guide',text:'Two of five lamps already glow. Count the dark lamps.'})
+ if(doit==='lanternHint')return act({cmd:'guide',text:lanternHint()})
+ if(doit==='refreshLantern')return openLantern(byId(lanternContext.id))
+ if(doit==='lantern')return submitLantern(v)
+ if(doit==='checkLamps')return submitLantern(extraLights.size)
+ if(['lamp','undoLamp','resetLamps'].includes(doit)){
+  if(doit==='resetLamps')extraLights.clear()
+  else if(doit==='undoLamp')extraLights.delete(Array.from(extraLights).at(-1))
+  else if(+v>=2&&+v<=4){
+   if(extraLights.has(+v))extraLights.delete(+v);else extraLights.add(+v)
+   tone(520+35*(+v))
+  }
+  $('hint').textContent=''
+  return updateLamps()
+ }
  if(doit==='sound'){
   enabled=!enabled
   localStorage.setItem(sessionName+':sound',enabled?'on':'off')
@@ -545,11 +575,15 @@ async function action(raw){
   if(r){tone(400+r.die*90);toast('You rolled a '+r.die+'!')}
   return
  }
- if(doit==='go'||doit==='track'||doit==='follow'){
+ if(['go','track','follow','toMap'].includes(doit)){
   closeSheet()
-  if(doit==='track'&&!goal())return openPanel('map')
+  if(doit==='track'&&!trackedPoint())return openPanel('map')
+  if(doit==='toMap'){
+   const [x,y]=world.maps[v].entry??world.spawns[state.me]
+   return go({map:v,x,y,label:mapName(v)},false)
+  }
   if(doit==='follow')return go(state.players[+v],false,+v)
-  return go(anywhere(doit==='go'?v:goal()))
+  return go(doit==='go'?anywhere(v):trackedPoint())
  }
  if(doit==='logout')return act({cmd:'logout'})
  if(doit==='lead'){
@@ -581,7 +615,7 @@ async function action(raw){
   }else{tone(600);if(r.die)toast('You rolled a '+r.die+'!')}
   return
  }
- if(doit==='restart'||doit==='gather')return dialog('confirm',doit==='restart'?'Replay the story?':'Gather at camp?',para(doit==='restart'?'Everyone returns to camp. Reset the quests and encounters. Everyone keeps their friends, medals, supplies and music stamp.':'All explorers return to camp. Open duels will end.')+row(b('confirm:'+doit,'Confirm','gold'),b('gm','Cancel')))
+ if(doit==='restart'||doit==='gather')return dialog('confirm',doit==='restart'?'Replay the story?':'Gather at camp?',para(doit==='restart'?'Everyone returns to camp. Reset the quests and encounters. Everyone keeps their friends, medals, supplies, stamps and lantern progress.':'All explorers return to camp. Open duels will end.')+row(b('confirm:'+doit,'Confirm','gold'),b('gm','Cancel')))
  if(['confirm','pause','pauseBattle','guide','clear','level','grant','spawn'].includes(doit)){
   const cmd=doit==='confirm'?v:doit==='clear'?'guide':doit==='pauseBattle'?'pause':doit
   let r=await act({cmd,s:+v,value:+v,text:doit==='guide'?$('narrate').value:''})

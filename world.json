@@ -289,7 +289,7 @@
       18
     ]
   ],
-  "version": "0.2.0",
+  "version": "0.3.0",
   "outdoors": "mossbank",
   "doors": [
     {
@@ -308,7 +308,9 @@
         4,
         6
       ],
-      "face": "N"
+      "face": "N",
+      "mode": "door",
+      "reverse": "exit_lodge"
     },
     {
       "id": "enter_music",
@@ -326,7 +328,9 @@
         6,
         7
       ],
-      "face": "N"
+      "face": "N",
+      "mode": "door",
+      "reverse": "exit_music"
     },
     {
       "id": "enter_pantry",
@@ -344,7 +348,9 @@
         8,
         6
       ],
-      "face": "N"
+      "face": "N",
+      "mode": "door",
+      "reverse": "exit_pantry"
     },
     {
       "id": "enter_boats",
@@ -362,7 +368,9 @@
         3,
         6
       ],
-      "face": "N"
+      "face": "N",
+      "mode": "door",
+      "reverse": "exit_boats"
     },
     {
       "id": "enter_library",
@@ -380,7 +388,9 @@
         6,
         7
       ],
-      "face": "N"
+      "face": "N",
+      "mode": "door",
+      "reverse": "exit_library"
     },
     {
       "id": "enter_workshop",
@@ -398,7 +408,24 @@
         5,
         6
       ],
-      "face": "N"
+      "face": "N",
+      "mode": "door",
+      "reverse": "exit_workshop"
+    },
+    {
+      "id": "bell_ferry",
+      "kind": "door",
+      "label": "Bell Ferry",
+      "x": 36,
+      "y": 27,
+      "to": "reedcross",
+      "land": [
+        6,
+        10
+      ],
+      "mode": "ferry",
+      "reverse": "bell_return",
+      "face": "E"
     }
   ],
   "rooms": {
@@ -423,6 +450,13 @@
           "x": 5,
           "y": 1,
           "label": "Trail board"
+        },
+        {
+          "id": "briar_letter",
+          "kind": "letter",
+          "x": 3,
+          "y": 1,
+          "label": "A letter from Briarwood"
         }
       ],
       "doors": [
@@ -437,9 +471,16 @@
             17,
             16
           ],
-          "face": "S"
+          "face": "S",
+          "mode": "door",
+          "reverse": "enter_lodge"
         }
-      ]
+      ],
+      "entry": [
+        4,
+        6
+      ],
+      "type": "interior"
     },
     "music": {
       "name": "Music Room",
@@ -498,9 +539,16 @@
             27,
             15
           ],
-          "face": "S"
+          "face": "S",
+          "mode": "door",
+          "reverse": "enter_music"
         }
-      ]
+      ],
+      "entry": [
+        6,
+        7
+      ],
+      "type": "interior"
     },
     "pantry": {
       "name": "Pip’s Pantry",
@@ -537,9 +585,16 @@
             24,
             25
           ],
-          "face": "S"
+          "face": "S",
+          "mode": "door",
+          "reverse": "enter_pantry"
         }
-      ]
+      ],
+      "entry": [
+        8,
+        6
+      ],
+      "type": "interior"
     },
     "boats": {
       "name": "Boat House",
@@ -583,9 +638,16 @@
             41,
             25
           ],
-          "face": "S"
+          "face": "S",
+          "mode": "door",
+          "reverse": "enter_boats"
         }
-      ]
+      ],
+      "entry": [
+        3,
+        6
+      ],
+      "type": "interior"
     },
     "library": {
       "name": "Seed Library",
@@ -623,9 +685,16 @@
             13,
             30
           ],
-          "face": "S"
+          "face": "S",
+          "mode": "door",
+          "reverse": "enter_library"
         }
-      ]
+      ],
+      "entry": [
+        6,
+        7
+      ],
+      "type": "interior"
     },
     "workshop": {
       "name": "Drum Workshop",
@@ -662,9 +731,72 @@
             8,
             19
           ],
-          "face": "S"
+          "face": "S",
+          "mode": "door",
+          "reverse": "enter_workshop"
         }
-      ]
+      ],
+      "entry": [
+        5,
+        6
+      ],
+      "type": "interior"
     }
-  }
+  },
+  "region": {
+    "id": "mossbank_valley",
+    "number": "01",
+    "name": "Mossbank Valley",
+    "hub": "mossbank"
+  },
+  "regionFiles": [
+    "lanternfen.json"
+  ],
+  "catalog": [
+    {
+      "key": "sprig",
+      "habitat": "Mossbank meadows",
+      "hint": "Watch for leaves that twitch beside the south trail."
+    },
+    {
+      "key": "cinder",
+      "habitat": "Rustle Woods",
+      "hint": "Look for a flash of warm orange by the trees."
+    },
+    {
+      "key": "skim",
+      "habitat": "Reedwater shallows",
+      "hint": "Look for tiny ripples by the southeast bank."
+    },
+    {
+      "key": "bongo",
+      "habitat": "Rustle Woods",
+      "hint": "Listen for taps near the red log."
+    },
+    {
+      "key": "pip",
+      "habitat": "Reed Pond",
+      "hint": "A small voice sings among the reeds."
+    },
+    {
+      "key": "mothi",
+      "habitat": "Rustle Woods",
+      "hint": "Something soft and purple rests near the west trail."
+    },
+    {
+      "key": "peb",
+      "habitat": "Mossbank river trail",
+      "hint": "Even a little stone might have a face."
+    },
+    {
+      "key": "blip",
+      "habitat": "Reedwater bridge",
+      "hint": "A bubble waits on the far side of the bridge."
+    },
+    {
+      "key": "luma",
+      "habitat": "Star Hill",
+      "hint": "Look where the starlight reaches the trail."
+    }
+  ]
 }

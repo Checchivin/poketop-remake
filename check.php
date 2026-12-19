@@ -14,8 +14,11 @@ try{
     $checks[]='PHP '.PHP_VERSION.' is responding.';
     require_once __DIR__.'/storage.php';
     $w=game_world();
-    if(count($w['maps'])!==7) throw new RuntimeException('Copy the complete world.json file.');
-    $checks[]='Outdoor map and six cottages loaded.';
+    $maps=['mossbank','lodge','music','pantry','boats','library','workshop','reedcross','boardwalk','lamphut'];
+    if(count($w['maps'])!==count($maps) || array_diff($maps,array_keys($w['maps'])) || count($w['spawns'])!==8){
+        throw new RuntimeException('Copy the complete Mossbank and Lanternfen files.');
+    }
+    $checks[]='Ten maps, eight starts and paired exits loaded.';
     $file=save_file();
     $dir=dirname($file);
     if(!is_dir($dir)){
@@ -51,6 +54,17 @@ try{
         throw new RuntimeException('The return trip check failed.');
     }
     $checks[]='One test explorer entered Scout Lodge, walked inside and returned. The other stayed outside.';
+    $temporary=read_table($db);
+    place($temporary['players'][0],'mossbank',[36,27],'E');
+    write_table($db,$temporary);
+    $a['state']=play_request($db,['cmd'=>'state'],$a['key'])['state'];
+    $send(['cmd'=>'door','id'=>'bell_ferry']);
+    $mirror=play_request($db,['cmd'=>'state'],$b['key'])['state'];
+    if($mirror['players'][0]['map']!=='reedcross' || $mirror['players'][1]['map']!=='mossbank' ||
+       !$mirror['discoveries']['lanternfen'] || $mirror['step']!==0){
+        throw new RuntimeException('The independent Bell Ferry check failed.');
+    }
+    $checks[]='One test explorer sailed to Lanternfen. The other stayed in Mossbank.';
 } catch(Throwable $e) {
     $error=$e->getMessage();
 }

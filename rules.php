@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/locations.php';
+require_once __DIR__.'/lantern.php';
 
 // Mossbank Valley. A single request owns its snapshot until the transaction ends.
 final class GameError extends RuntimeException {}
@@ -20,7 +21,8 @@ function initial_table(): array {
     return ['code'=>strtoupper(bin2hex(random_bytes(2))), 'players'=>[], 'step'=>0,
             'paused'=>false,'events'=>[], 'extras'=>[], 'round'=>1, 'gmNote'=>'',
             'level'=>5, 'revision'=>0, 'check'=>null,
-            'schema'=>SAVE_SCHEMA, 'music'=>music_state()];
+            'schema'=>SAVE_SCHEMA, 'music'=>music_state(),
+            'discoveries'=>initial_discoveries(), 'lantern'=>lantern_state()];
 }
 function record_event(array &$t, string $line): void {
     $t['events'][]=$line;
@@ -55,8 +57,14 @@ function login_player(array &$t, array $a, array $w): int {
         foreach([3=>3,5=>4,7=>8] as $k=>$id) if($t['step']>=$k) $team[]=$id;
         $t['players'][]=['id'=>$uid,'name'=>$name,'salt'=>$salt,'digest'=>pin_hash($pin,$salt),
             'skin'=>$skin,'lead'=>$s,'x'=>$x,'y'=>$y,'face'=>'S','team'=>$team,
-            'map'=>$w['outdoors'],'loc'=>0,
+            'map'=>$w['outdoors'],'loc'=>0,'firstMeetings'=>[],
             'coins'=>5,'berries'=>2,'medals'=>0,'met'=>[],'battle'=>null];
+        $p=&$t['players'][$uid];
+        remember_friend($p,$w,$s,'starter',$w['outdoors']);
+        foreach([3=>'log',4=>'ferry',8=>'scout'] as $gift=>$stop){
+            if(in_array($gift,$team,true)) remember_friend($p,$w,$gift,'gift',$w['outdoors'],$stop,true);
+        }
+        unset($p);
         record_event($t,$name.' joined the adventure.');
     } else {
         $p=$t['players'][$uid] ?? null;
@@ -67,15 +75,16 @@ function login_player(array &$t, array $a, array $w): int {
 }
 function snapshot(array $t, int $uid, float $now): array {
     $output=array_intersect_key($t,array_flip(['code','step','paused','events','extras',
-        'round','gmNote','level','revision','check','music']));
+        'round','gmNote','level','revision','check','music','discoveries','lantern']));
     $output['me']=$uid;
     if($uid!==0) unset($output['code']);
     $output['players']=[];
     foreach($t['players'] as $player){
         // Build a whitelist projection so private fields cannot escape via references.
         $keys=['id','name','skin','lead','face','x','y','map','medals'];
-        if($player['id']===$uid) $keys=array_merge($keys,['team','met','battle','coins','berries','loc']);
+        if($player['id']===$uid) $keys=array_merge($keys,['team','met','battle','coins','berries','loc','firstMeetings']);
         $q=array_intersect_key($player,array_flip($keys));
+        if(isset($q['firstMeetings'])) $q['firstMeetings']=(object)$q['firstMeetings'];
         $q['online']=online($player,$now);
         $output['players'][]=$q;
     }
@@ -95,14 +104,14 @@ function spawn_friend(array &$t,array $w,int $s): void {
             if($door['to']===$p['map']) $used[implode(',',$door['land'])]=true;
         }
     }
-    $outside=$p['map']===$w['outdoors'];
+    $outside=$map['type']==='exterior';
     $best=null;
     $distance=PHP_INT_MAX;
     if(count($t['extras'])<20){
-        foreach(reachable($map,[$p['x'],$p['y']]) as [$x,$y]){
+        foreach(reachable($map,[$p['x'],$p['y']],$t['lantern']['stamp']) as [$x,$y]){
             $r=abs($p['x']-$x)+abs($p['y']-$y);
             if($r>=$distance || isset($used["$x,$y"])) continue;
-            if($outside && (!str_contains('.,',$map['grid'][$y][$x]) || $r>8)) continue;
+            if($outside && (!str_contains('.,+',$map['grid'][$y][$x]) || $r>8)) continue;
             if(!$outside && $map['grid'][$y][$x]!=='+') continue;
             foreach($doors as $door) if(nearby(['x'=>$x,'y'=>$y],$door)) continue 2;
             $best=[$x,$y]; $distance=$r;
@@ -192,7 +201,10 @@ function duel(array &$t,array &$p,array $a,array $w): array {
     }
     if($b['hp']<=0){
         $s=$b['s']; $p['coins']+=3;
-        if(!in_array($s,$p['team'],true)) $p['team'][]=$s;
+        if(!in_array($s,$p['team'],true)){
+            $p['team'][]=$s;
+            remember_friend($p,$w,$s,'wild',$b['map'],$b['id']);
+        }
         $p['met'][]=$b['id']; $p['battle']=null;
         record_event($t,$p['name'].' befriended '.$w['species'][$s][0].' and found 3 coins!');
         $result['friend']=$s;
@@ -233,7 +245,10 @@ function quest_step(array &$t,int $uid,array $a,array $w): array {
     $s=[2=>3,4=>4,6=>8][$k] ?? null;
     foreach($t['players'] as $i=>$q){
         if($s!==null){
-            if(!in_array($s,$q['team'],true)) $t['players'][$i]['team'][]=$s;
+            if(!in_array($s,$q['team'],true)){
+                $t['players'][$i]['team'][]=$s;
+                remember_friend($t['players'][$i],$w,$s,'gift',$w['outdoors'],$a['id']);
+            }
             $t['players'][$i]['coins']+=2;
         }
         if($k===6) $t['players'][$i]['medals']++;
@@ -294,7 +309,7 @@ function action(array &$t, int $uid, array $a, array $w,float $now): array {
         $dirs=['N'=>[0,-1],'E'=>[1,0],'S'=>[0,1],'W'=>[-1,0]];
         need(is_string($d) && isset($dirs[$d]),'Choose a direction.');
         $x=$p['x']+$dirs[$d][0]; $y=$p['y']+$dirs[$d][1];
-        need(walkable($map,$x,$y),'The path is blocked.');
+        need(walkable($map,$x,$y,$t['lantern']['stamp']),'The path is blocked.');
         place($p,$p['map'],[$x,$y],$d);
         $p['_moved']=$now;
         return [];
@@ -304,17 +319,12 @@ function action(array &$t, int $uid, array $a, array $w,float $now): array {
         if($o['id']===($a['id'] ?? null)){ $obj=$o; break; }
     }
     need($obj && nearby($p,$obj),'Walk closer first.');
-    if($cmd==='door'){
-        need($obj['kind']==='door' && !array_intersect_key($a,array_flip(['to','land','x','y'])),
-            'Choose a known doorway.');
-        [$x,$y]=$obj['land'];
-        need(isset($w['maps'][$obj['to']]) && walkable($w['maps'][$obj['to']],$x,$y),'The doorway is blocked.');
-        place($p,$obj['to'],[$x,$y],$obj['face']);
-        return [];
-    }
+    if($cmd==='door') return cross_exit($t,$p,$obj,$a,$w);
     if($cmd==='quest'){
         need($p['map']===$w['outdoors'] && $obj['kind']==='story','Find the quest stop outdoors.');
         $result=quest_step($t,$uid,$a,$w);
+    } elseif($cmd==='lantern'){
+        $result=lantern_action($t,$p,$obj,$a);
     } elseif($cmd==='music'){
         $result=music_action($t,$p,$obj,$a);
     } else {

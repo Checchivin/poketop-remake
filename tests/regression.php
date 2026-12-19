@@ -85,36 +85,71 @@ function race(PDO $db,string $path,array $pairs): array {
 
 $w=game_world();
 $out=$w['outdoors'];
-assert_that(count($w['maps'])===7 && count($w['spawns'])===8,'Missing maps or spawn slots.');
-$ids=[];
+$expected=['mossbank','lodge','music','pantry','boats','library','workshop','reedcross','boardwalk','lamphut'];
+assert_that(count($w['maps'])===10 && !array_diff($expected,array_keys($w['maps'])) &&
+    count($w['spawns'])===8,'Missing maps or spawn slots.');
+assert_that(array_column($w['catalog'],'key')===['sprig','cinder','skim','bongo','pip','mothi','peb','blip','luma','wick'] &&
+    count($w['species'])===count($w['catalog']) && $w['species'][9][0]==='Wick','Catalog indices drifted.');
+$ids=[]; $doors=[];
 foreach($w['maps'] as $mid=>$map){
-    assert_that(preg_match('/^[a-z]+$/D',$mid) && $map['id']===$mid && $map['name']!=='','Invalid map ID.');
+    assert_that(preg_match('/^[a-z]+$/D',$mid) && $map['id']===$mid && $map['name']!=='' &&
+        isset($w['regions'][$map['region']]) && in_array($map['type'],['interior','exterior'],true),'Invalid map ID or metadata.');
     foreach($map['grid'] as $line) assert_that(strlen($line)===$map['width'],'Ragged collision grid '.$mid);
-    $starts=$mid===$out?$w['spawns']:[$map['entry']];
+    $starts=$map['spawns'] ?? [$map['entry']];
+    $triggers=[];
     foreach(map_objects($w,initial_table(),$mid) as $o){
         assert_that(!isset($ids[$o['id']]) && preg_match('/^[a-z][a-z0-9_]*$/D',$o['id']) &&
             isset($map['grid'][$o['y']][$o['x']]),'Duplicate ID or bad coordinates for '.$o['id']);
         $ids[$o['id']]=$o['kind'];
         if($o['kind']!=='door') continue;
-        assert_that(isset($w['maps'][$o['to']]) && walkable($map,$o['x'],$o['y']) &&
-            walkable($w['maps'][$o['to']],...$o['land']),'Blocked door or landing for '.$o['id']);
-        if($mid===$out){
+        $doors[$o['id']]=$o;
+        $tile=$o['x'].','.$o['y'];
+        assert_that(!isset($triggers[$tile]) && isset($w['maps'][$o['to']]) &&
+            walkable($map,$o['x'],$o['y'],true) && walkable($w['maps'][$o['to']],...$o['land']),'Invalid door or landing for '.$o['id']);
+        $triggers[$tile]=true;
+        if($mid===$out && $o['mode']==='door'){
             [$ax,$ay]=$o['anchor'];
             assert_that(($map['grid'][$ay][$ax] ?? null)==='H' && $o['x']===$ax && $o['y']===$ay+1,
                 'Outdoor door does not line up with its cottage.');
-        } else {
-            assert_that($map['grid'][$o['y']][$o['x']]==='e','Room exit has no marked threshold.');
         }
-        assert_that(count(array_filter($w['maps'][$o['to']]['doors'],fn($d)=>$d['to']===$mid))===1,
-            'Missing return door for '.$o['id']);
+        if($map['type']==='interior') assert_that($map['grid'][$o['y']][$o['x']]==='e','Room exit has no threshold.');
+        if(isset($o['unlock'])) assert_that(!walkable($map,$o['x'],$o['y']),'Locked gate is walkable.');
     }
     foreach($starts as $start){
         assert_that(walkable($map,...$start),'Blocked entry for '.$mid);
-        $path=reachable($map,$start);
-        foreach(array_merge($map['objects'],$map['doors']) as $o){
-            assert_that((bool)array_filter($path,fn($p)=>nearby(['x'=>$p[0],'y'=>$p[1]],$o)),
-                'Cannot reach '.$o['id'].' from '.implode(',',$start));
+        foreach([false,true] as $open){
+            $path=reachable($map,$start,$open);
+            foreach(array_merge($map['objects'],$map['doors']) as $o){
+                assert_that((bool)array_filter($path,fn($p)=>nearby(['x'=>$p[0],'y'=>$p[1]],$o)),
+                    'Cannot approach '.$o['id'].' from '.implode(',',$start));
+            }
         }
+    }
+}
+foreach($doors as $id=>$d){
+    $r=$doors[$d['reverse']] ?? [];
+    assert_that(($r['reverse'] ?? null)===$id && $r['mode']===$d['mode'] && $r['map']===$d['to'] && $r['to']===$d['map'],
+        'Return edge mismatch for '.$id);
+}
+assert_that([$doors['bell_ferry']['x'],$doors['bell_ferry']['y']] === [36,27] &&
+    $doors['bell_ferry']['mode']==='ferry' && $doors['bell_ferry']['reverse']==='bell_return','Mossbank pier drifted.');
+foreach([false,true] as $open){
+    $table=initial_table(); $table['lantern']['stamp']=$open;
+    foreach($expected as $start){
+        $seen=[$start=>true];$queue=[$start];
+        for($i=0;$i<count($queue);$i++){
+            foreach($w['maps'][$queue[$i]]['doors'] as $exit){
+                if(!exit_usable($exit,$table) || isset($seen[$exit['to']])) continue;
+                $seen[$exit['to']]=true;$queue[]=$exit['to'];
+                $arrival=$w['maps'][$exit['to']];
+                $path=reachable($arrival,$exit['land'],$open);
+                foreach(array_merge($arrival['objects'],$arrival['doors']) as $stop){
+                    assert_that((bool)array_filter($path,fn($p)=>nearby(['x'=>$p[0],'y'=>$p[1]],$stop)),
+                        'No approach to '.$stop['id'].' from the '.$exit['id'].' landing.');
+                }
+            }
+        }
+        assert_that(count($seen)===10 && isset($seen[$out]),'A playable place has no route home.');
     }
 }
 foreach($w['quests'] as $q) assert_that($q[2]===null||($ids[$q[2]] ?? '')==='story','Quest stop has changed.');
@@ -261,17 +296,18 @@ try {
 
     // Replace only the disposable test save with a baseline-shaped fixture.
     $t=read_table($db);
-    unset($t['schema'],$t['music']);
+    unset($t['schema'],$t['music'],$t['discoveries'],$t['lantern']);
     $t['step']=4;$t['round']=9;$t['players'][0]['x']=21;$t['players'][0]['y']=18;
     $t['players'][1]['x']=-1;$t['players'][1]['y']=-1;
     $t['extras']=[['id'=>'gm0','kind'=>'wild','s'=>4,'x'=>23,'y'=>18,'label'=>'Pip']];
     $t['check']=['key'=>'test-roll','target'=>5,'ids'=>[0,1],'rolls'=>[0=>3],'text'=>'Legacy roll'];
     $t['players'][0]['met']=['w2'];$t['players'][0]['team'][]=7;$t['players'][0]['lead']=7;
     $t['players'][0]['battle']=['id'=>'gm0','s'=>4,'hp'=>3,'max'=>5,'damage'=>1,'turn'=>2,'prompt'=>'3 − 1','token'=>'old-turn'];
-    foreach($t['players'] as &$p){unset($p['map'],$p['loc']);}unset($p);
+    foreach($t['players'] as &$p){unset($p['map'],$p['loc'],$p['firstMeetings']);}unset($p);
     write_table($db,$t);
     $oldKey=$t['players'][0]['key'];
     $s=public_state($db,$oldKey);
+    assert_that(isset($s['discoveries'],$s['lantern'],$s['players'][0]['firstMeetings']),'Recent legacy poll missed schema 3.');
     assert_that($s['players'][0]['battle']['token']==='old-turn','Legacy session or active duel invalidated.');
     $migrated=read_table($db);
     $db=null; $db=database($path);
@@ -291,6 +327,7 @@ try {
     assert_that($s['players'][1]['map']===$out && [$s['players'][1]['x'],$s['players'][1]['y']]===$w['spawns'][1],
         'Unknown room did not recover to the outdoor spawn.');
     echo "PASS legacy SQLite upgrade, retained progress, catches and battle, PIN and map recovery\n";
+    require __DIR__.'/lantern-cases.php';
 } finally {
     $db=null;
     unlink($path);

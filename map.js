@@ -4,39 +4,104 @@ const scene=document.createElement('canvas'),g=scene.getContext('2d')
 const sceneryCache=new Map()
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 let world,map,bg,state,zoom=0,camera={x:0,y:0},viewport
-let sprites={},route=[],target=null,journey=null,held='',lastStep=0,walking=false,focusId=null
+let sprites={},route=[],target=null,journey=null,held='',queuedDirection='',lastStep=0,walking=false,focusId=null
 let transitionAt=0
 const vectors={N:[0,-1],S:[0,1],E:[1,0],W:[-1,0]}
 const me=()=>state.players[state.me]
 const dist=(p,o)=>p.map&&o.map&&p.map!==o.map?Infinity:Math.max(Math.abs(p.x-o.x),Math.abs(p.y-o.y))
 const objects=(id=map.id)=>world.maps[id].objects.concat(world.maps[id].doors,(state?.extras||[]).filter(o=>o.map===id))
-const active=()=>objects().filter(o=>o.kind!=='wild'||!state||!me().met.includes(o.id))
+const usable=o=>!o.unlock||o.unlock==='lantern'&&Boolean(state?.lantern.stamp)
+const active=()=>objects().filter(o=>usable(o)&&(o.kind!=='letter'||state?.lantern.stamp)&&
+ (o.kind!=='wild'||!state||!me().met.includes(o.id)))
 const byId=id=>active().find(o=>o.id===id)
 const anywhere=id=>Object.keys(world.maps).flatMap(id=>objects(id)).find(o=>o.id===id)
 const goal=()=>world.quests[state.step][2]
-const free=(x,y)=>'.,-=res+'.includes(map.grid[y]?.[x]||'#')
-const mapName=id=>world.maps[id].name
-function nextDoor(id){
- return map.doors.find(d=>d.to===id)||map.doors.find(d=>d.to===world.outdoors)
+const mapName=id=>{
+ const m=world.maps[id]
+ return m.nameDiscovery&&!state?.discoveries[m.nameDiscovery]?m.unreadName:m.name
 }
-function findPath(origin,point,adjacent=false){
- if(dist(origin,point)===Infinity)return null
- const queue=[{x:origin.x,y:origin.y,path:[]}], seen=new Set([origin.x+','+origin.y])
+const free=(x,y,id=map.id)=>(state?.lantern.stamp?'.,-=res+g':'.,-=res+').includes(world.maps[id].grid[y]?.[x]||'#')
+const navCache=new Map()
+function navTree(origin){
+ const id=origin.map??map.id
+ const key=[id,origin.x,origin.y,Boolean(state?.lantern.stamp)].join('/')
+ if(navCache.has(key))return navCache.get(key)
+ const start={x:origin.x,y:origin.y,length:0,prev:null}
+ const nodes=new Map([[origin.x+','+origin.y,start]]),queue=[start]
  for(let head=0;head<queue.length;head++){
   const p=queue[head]
-  if(dist(p,point)<=(adjacent?1:0))return p.path
   for(const [dir,[dx,dy]] of Object.entries(vectors)){
    const x=p.x+dx,y=p.y+dy,key=x+','+y
-   if(!free(x,y)||seen.has(key))continue
-   seen.add(key);queue.push({x,y,path:p.path.concat({x,y,dir})})
+   if(!free(x,y,id)||nodes.has(key))continue
+   const next={x,y,dir,length:p.length+1,prev:p}
+   nodes.set(key,next);queue.push(next)
   }
  }
- return null
+ if(navCache.size>=24)navCache.delete(navCache.keys().next().value)
+ navCache.set(key,nodes)
+ return nodes
+}
+function pathEnd(origin,point,adjacent){
+ if(dist(origin,point)===Infinity)return null
+ const nodes=navTree(origin),r=adjacent?1:0
+ let best=null
+ for(let y=point.y-r;y<=point.y+r;y++)for(let x=point.x-r;x<=point.x+r;x++){
+  const node=nodes.get(x+','+y)
+  if(node&&(!best||node.length<best.length))best=node
+ }
+ return best
+}
+function pathSteps(node){
+ const path=[]
+ for(let p=node;p.prev;p=p.prev)path.push({x:p.x,y:p.y,dir:p.dir})
+ return path.reverse()
+}
+function findPath(origin,point,adjacent=false){
+ const end=pathEnd(origin,point,adjacent)
+ return end?pathSteps(end):null
+}
+// Search arrival tiles so two links between the same pair of maps can have different walking costs.
+function routeLeg(origin,point,adjacent){
+ if(!point)return null
+ if(!point.map||origin.map===point.map){
+  const path=findPath(origin,point,adjacent)
+  return path?{path,door:null}:null
+ }
+ const pending=[{at:origin,cost:0,first:null}]
+ const bestAt=new Map()
+ let result=null,best=Infinity
+ while(pending.length){
+  pending.sort((a,b)=>b.cost-a.cost)
+  const {at,cost,first}=pending.pop()
+  const key=at.map+'/'+at.x+','+at.y
+  if(cost>=best||cost>=(bestAt.get(key)??Infinity))continue
+  bestAt.set(key,cost)
+  if(at.map===point.map){
+   const end=pathEnd(at,point,adjacent)
+   if(end&&cost+end.length<best){best=cost+end.length;result=first}
+  }
+  for(const door of world.maps[at.map].doors.filter(usable)){
+   const end=pathEnd(at,door,true)
+   if(!end)continue
+   const [x,y]=door.land
+   pending.push({at:{map:door.to,x,y},cost:cost+end.length+(door.mode==='ferry'?5:2),
+    first:first||{path:pathSteps(end),door}})
+  }
+ }
+ return result
+}
+let markerCache
+function nextDoor(point){
+ if(!point?.map||point.map===map.id)return null
+ const p=me()
+ const key=[p.map,p.x,p.y,point.map,point.x,point.y,state.lantern.stamp].join('/')
+ if(markerCache?.key!==key)markerCache={key,door:routeLeg(p,point,true)?.door||null}
+ return markerCache.door
 }
 function selectMap(id){
  map=world.maps[id]
- canvas.setAttribute('aria-label',map.name+'. Tap a floor or path to walk, or use the arrow keys.')
- if(!sceneryCache.has(id))sceneryCache.set(id,map.theme==='outdoors'?scenery(map):roomScenery(map))
+ canvas.setAttribute('aria-label',mapName(id)+'. Tap a floor or path to walk, or use the arrow keys.')
+ if(!sceneryCache.has(id))sceneryCache.set(id,map.theme==='outdoors'?scenery(map):map.type==='interior'?roomScenery(map):marshScenery(map))
  bg=sceneryCache.get(id)
  sprites={}
  camera={x:0,y:0}
@@ -45,7 +110,7 @@ function selectMap(id){
 }
 function resize(){
  const dpr=Math.min(2,window.devicePixelRatio||1)
- const width=canvas.clientWidth,height=canvas.clientHeight,indoors=map.theme!=='outdoors'
+ const width=canvas.clientWidth,height=canvas.clientHeight,indoors=map.type==='interior'
  const wide=indoors&&height<440&&width>=height*1.65
  const compact=matchMedia('(max-width:940px),(max-height:590px)').matches
  const notice=Boolean(state?.gmNote),group=Boolean(state?.check)
@@ -102,15 +167,17 @@ function draw(time){
  g.save();g.translate(-camera.x,-camera.y)
  g.drawImage(bg,0,0)
  if(map.theme==='outdoors')outdoorEffects(g,t,bg,map)
+ if(map.region==='lanternfen'||map.id===world.outdoors)lanternScenery(g,map,t)
  for(const r of route)oval(g,r.x*tile+12,r.y*tile+12,2,2,'#fff9cb')
- const marker=state&&goal()?(map.id===world.outdoors?byId(goal()):nextDoor(world.outdoors)):null
+ const point=state&&trackedPoint()
+ const marker=point&&(point.map===map.id?point:nextDoor(point))
  const items=(state?active():objects()).map(o=>({o,y:o.y}))
  for(const p of positions)items.push(p)
  for(const {o,q,s,x,y,a} of items.sort((a,b)=>a.y-b.y||Number(a.q?.id===state?.me)-Number(b.q?.id===state?.me))){
   if(o){
    const ox=o.x*tile+12,oy=o.y*tile+21
    drawObject(g,o,ox,oy,t)
-   if(o.id===marker?.id)drawMarker(g,ox+(map.id===world.outdoors?0:16),oy-25,t)
+   if(o.id===marker?.id)drawMarker(g,ox+(map.type==='exterior'?0:16),oy-25,t)
    if(state&&dist(me(),o)<=2&&o.id!==focusId&&o.kind!=='door')label(g,ox,oy-26,o.label)
    continue
   }
@@ -125,86 +192,115 @@ function draw(time){
  }
  if(map.id==='music')bandLights(g,state?.music.stage===5,bandBeat)
  g.restore()
- box(ctx,0,0,canvas.width,canvas.height,map.theme==='outdoors'?'#365949':roomPalette(map.theme).border)
+ box(ctx,0,0,canvas.width,canvas.height,map.type==='interior'?roomPalette(map.theme).border:'#294c50')
  ctx.drawImage(scene,viewport.x,viewport.y,W*viewport.scale,H*viewport.scale)
  if(state&&!reduced.matches&&time-transitionAt<180){
   ctx.fillStyle='rgba(22,32,41,'+(.55*(1-(time-transitionAt)/180))+')'
   ctx.fillRect(0,0,canvas.width,canvas.height)
  }
 }
-function idle(){return state&&connected&&!state.paused&&!me().battle&&$('shade').hidden}
-function stop(){held='';route=[];target=null;journey=null}
+let travelEpoch=0,pendingBoard=null,doorFlight=null,crossing=null
+function idle(){return state&&connected&&!state.paused&&!me().battle&&!crossing&&$('shade').hidden}
+function clearMovement(){held='';queuedDirection='';route=[];target=null;journey=null}
+function stop(){
+ clearMovement()
+ travelEpoch++
+ pendingBoard=null
+ if(crossing)endCrossing(false)
+}
+function destination(j){
+ return j.player===null?j.o:state.players[j.player]
+}
+function positionKey(p){return p&&[p.map,p.x,p.y,p.online].join('/')}
 function go(o,interact=true,player=null){
  if(!o)return toast('That stop is no longer here.')
- if(!idle())return toast(state.paused?'The guide paused play.':me().battle?'Finish your encounter first.':'Waiting for the host.')
+ if(!idle())return toast(state.paused?'The guide paused play.':me().battle?'Finish your encounter first.':'Wait for the current action.')
  stop()
  journey={o,interact,player}
  planRoute()
 }
 function planRoute(){
- const {o,interact,player}=journey
- const point=player===null?o:state.players[player]
+ const {interact,player}=journey
+ const point=destination(journey)
  if(!point||(player!==null&&!point.online)){stop();return toast('That explorer is away.')}
- const remote=point.map&&point.map!==map.id
- const waypoint=remote?nextDoor(point.map):point
- const path=waypoint&&findPath(me(),waypoint,remote||interact||player!==null)
- if(!path){stop();return toast('Try an open tile on the path.')}
- route=path
- target=remote||interact?waypoint.id:null
+ const leg=routeLeg(me(),point,interact||player!==null)
+ if(!leg){stop();return toast('There’s no open trail to that stop.')}
+ route=leg.path
+ target=leg.door?.id||(interact?point.id:null)
+ journey.position=positionKey(point)
+ journey.unlocked=state.lantern.stamp
 }
-async function useDoor(o,continuing=null){
- const round=state.round
- stop()
- const result=await act({cmd:'door',id:o.id})
- if(result&&continuing&&state.round===round&&me().map===o.to&&idle()){
-  journey=continuing
-  planRoute()
- }
+function requestPassage(o,continuing=null){
+ if(o.mode!=='ferry')return useDoor(o,continuing,actor())
+ dialog('boarding','Board the Bell Ferry?',note('Sail to '+esc(mapName(o.to))+'. The ferry is free.')+
+  small('“The name is gone. Can you help me find it?”')+row(b('boardFerry','Board','primary'),b('close','Stay here')))
+ pendingBoard={o,continuing,local:modalLocal}
+}
+function resumeJourney(continuing,epoch){
+ if(continuing&&travelEpoch===epoch&&idle()){journey=continuing;planRoute()}
+}
+async function useDoor(o,continuing,local){
+ clearMovement()
+ const epoch=travelEpoch
+ doorFlight={to:o.to,round:local.round}
+ const result=await act({cmd:'door',id:o.id,...local})
+ doorFlight=null
+ if(!result||travelEpoch!==epoch||state.round!==local.round||me().map!==o.to)return
+ if(o.mode==='ferry'&&!reduced.matches){
+  $('crossingName').textContent='Sailing to '+mapName(o.to)
+  $('crossing').hidden=false
+  crossing={continuing,epoch,timer:setTimeout(()=>endCrossing(),920)}
+  tone(415,.22)
+ }else resumeJourney(continuing,epoch)
+}
+function endCrossing(resume=true){
+ if(!crossing)return
+ const {continuing,epoch,timer}=crossing
+ clearTimeout(timer)
+ crossing=null
+ $('crossing').hidden=true
+ if(resume)resumeJourney(continuing,epoch)
 }
 async function walk(t){
  if(!idle()||walking||t-lastStep<156||t-transitionAt<200||busy)return
  const p=me()
- if(held||route.length){
-  const r=held?null:route.shift(),dir=held||r.dir
+ if(journey&&(journey.position!==positionKey(destination(journey))||journey.unlocked!==state.lantern.stamp)){
+  planRoute()
+ }
+ if(held||queuedDirection||route.length){
+  const r=held||queuedDirection?null:route.shift(),dir=held||queuedDirection||r.dir
+  queuedDirection=''
   const [dx,dy]=vectors[dir]
   if(!free(p.x+dx,p.y+dy)||(r&&(r.x!==p.x+dx||r.y!==p.y+dy))){stop();return}
   walking=true;lastStep=t
+  const epoch=travelEpoch
   const res=await act({cmd:'move',dir},true)
-  walking=false
-  if(!res)stop()
+  walking=false;lastStep=performance.now()
+  if(!res&&travelEpoch===epoch)stop()
  }else if(target){
-  const o=byId(target),continuing=journey
-  if(continuing&&continuing.player!==null){
-   const other=state.players[continuing.player]
-   if(!other.online||nextDoor(other.map)?.id!==target||other.map===map.id){planRoute();return}
-  }
-  stop()
+  const o=byId(target)
+  const continuing=journey&&destination(journey)?.map!==map.id?journey:null
+  clearMovement()
   if(o&&dist(p,o)<=1){
-   if(o.kind==='door'){
-    const remote=continuing&&(continuing.player===null?continuing.o.map:state.players[continuing.player].map)!==map.id
-    await useDoor(o,remote?continuing:null)
-   }
+   if(o.kind==='door')await requestPassage(o,continuing)
    else visit(o)
   }
- }else if(journey){
-  const other=state.players[journey.player]
-  if(other&&(dist(p,other)>1||!other.online))planRoute()
-  else stop()
- }
+ }else if(journey)stop()
 }
 let prev=0
 function frame(t){
- if(t-prev>31){prev=t;draw(t);walk(t)}
+ if(t-prev>31){prev=t;draw(t);walk(t);animateAtlas(t)}
  requestAnimationFrame(frame)
 }
-function press(d){if(idle()){stop();held=d;walk(performance.now()+1)}}
+function press(d){if(idle()){stop();held=d;queuedDirection=d;walk(performance.now()+1)}}
 const keys={arrowup:'N',w:'N',arrowdown:'S',s:'S',arrowright:'E',d:'E',arrowleft:'W',a:'W'}
 window.addEventListener('keydown',e=>{
  if(!state||e.ctrlKey||e.metaKey||e.altKey)return
  if(e.key==='Escape'){closeSheet();stop();return}
- if(!idle())return
  const dir=keys[e.key.toLowerCase()]
- if(dir){e.preventDefault();if(!e.repeat){lastStep=0;press(dir)}}
+ if(dir&&modal==='boarding'&&!e.repeat)closeSheet()
+ if(!idle())return
+ if(dir){e.preventDefault();if(!e.repeat)press(dir)}
  else if(e.key===' '||e.key.toLowerCase()==='e'){if(document.activeElement?.tagName!=='BUTTON'||e.key!==' '){e.preventDefault();interact()}}
  else if(e.key.toLowerCase()==='m')openPanel('map')
 })
@@ -213,7 +309,8 @@ window.addEventListener('blur',stop)
 window.addEventListener('resize',()=>{if(bg)resize()})
 $('pad').addEventListener('pointerdown',e=>{
  const btn=e.target.closest('[data-dir]')
- if(btn){e.preventDefault();btn.setPointerCapture(e.pointerId);lastStep=0;press(btn.dataset.dir)}
+ if(btn&&modal==='boarding')closeSheet()
+ if(btn){e.preventDefault();btn.setPointerCapture(e.pointerId);press(btn.dataset.dir)}
 })
 for(const type of ['pointerup','pointercancel','lostpointercapture'])$('pad').addEventListener(type,()=>held='')
 canvas.addEventListener('pointerdown',e=>{
@@ -224,5 +321,5 @@ canvas.addEventListener('pointerdown',e=>{
  if(px<0||py<0||px>=scene.width||py>=scene.height){stop();return}
  const x=Math.floor((px+camera.x)/tile),y=Math.floor((py+camera.y)/tile)
  const o=active().find(v=>v.x===x&&v.y===y||v.anchor?.[0]===x&&v.anchor?.[1]===y)
- if(o)go(o);else if(free(x,y))go({x,y},false);else toast('Try a clear floor tile or path.')
+ if(o)go(o);else if(free(x,y))go({x,y},false);else if(map.grid[y]?.[x]==='g')toast('The lantern path is dark. Take the main trail.');else toast('Try a clear floor tile or path.')
 })

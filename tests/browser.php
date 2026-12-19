@@ -2,14 +2,14 @@
 declare(strict_types=1);
 if(PHP_SAPI!=='cli'){ http_response_code(404); exit; }
 if(count($argv)<3){
-    fwrite(STDERR,"Usage: php tests/browser.php LOCAL_URL TEMP_SAVE [SCREENSHOTS_DIR] [CHROME_DEBUG_PORT]\n");
+    fwrite(STDERR,"Usage: php tests/browser.php LOCAL_URL TEMP_SAVE [SCREENSHOTS_DIR] [CHROME_DEBUG_PORT] [campaign-before|campaign-after]\n");
     exit(2);
 }
 $javascript=<<<'JS'
 import assert from 'node:assert/strict'
 import {mkdir,writeFile} from 'node:fs/promises'
 
-const [base,expectedSave,output='docs/screenshots',port='18921']=process.argv.slice(2)
+const [base,expectedSave,output='docs/screenshots',port='18921',campaignMode]=process.argv.slice(2)
 assert.ok(base&&expectedSave,'Pass the local game URL and disposable save path.')
 assert.ok(['localhost','127.0.0.1','[::1]'].includes(new URL(base).hostname)&&base.endsWith('/'),'A loopback game URL with a trailing slash is required.')
 const debug='http://127.0.0.1:'+port
@@ -18,7 +18,7 @@ const browserInfo=await fetch(debug+'/json/version').then(r=>r.json())
 const ws=new WebSocket(browserInfo.webSocketDebuggerUrl)
 await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject})
 let count=0
-const pending=new Map(),issues=[]
+const pending=new Map(),issues=[],requests=new Map(),badResponses=[]
 const infoBySession=new Map(),contexts=[]
 ws.onmessage=event=>{
  const m=JSON.parse(event.data)
@@ -27,6 +27,21 @@ ws.onmessage=event=>{
   pending.delete(m.id)
   if(m.error)reject(new Error(JSON.stringify(m.error)))
   else resolve(m.result)
+ }
+ if(m.method==='Network.requestWillBeSent'){
+  const req=m.params.request
+  const url=new URL(req.url)
+  if(['http:','https:'].includes(url.protocol)&&url.origin!==new URL(base).origin)
+   issues.push('Unexpected external game request: '+url.origin)
+  if(req.postData){
+   const {cmd,id,map,dir,from}=JSON.parse(req.postData)
+   requests.set(m.params.requestId,{cmd,id,map,dir,from})
+  }
+ }
+ if(m.method==='Network.responseReceived'){
+  const {status,url}=m.params.response
+  if(status>=400)badResponses.push({status,url,action:requests.get(m.params.requestId)})
+  requests.delete(m.params.requestId)
  }
  if(m.method==='Runtime.exceptionThrown')issues.push(m.params.exceptionDetails.exception?.description||m.params.exceptionDetails.text)
  if(m.method==='Runtime.consoleAPICalled'&&['error','warning'].includes(m.params.type)){
@@ -66,7 +81,7 @@ async function create(width,height,touch=false){
   if(r.exceptionDetails)throw new Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text)
   return r.result.value
  }
- const wait=async(expr,label=expr,timeout=22000)=>{
+ const wait=async(expr,label=expr,timeout=46000)=>{
   const start=Date.now()
   while(Date.now()-start<timeout){
    try{if(await evalIn(expr))return}catch(e){if(!String(e).includes('not defined'))throw e}
@@ -120,14 +135,55 @@ async function stopAt(p,id,modal='side'){
  await p.button('map');await p.choose('go:'+id)
  await p.wait(`modal===${JSON.stringify(modal)}`,id)
 }
+async function playMossbank(p,crossFirst){
+ if(crossFirst){
+  await stopAt(p,'bell_ferry','boarding')
+  await p.choose('boardFerry')
+  await p.wait("map.id==='reedcross' && !crossing")
+  await stopAt(p,'bell_return','boarding')
+  await p.choose('boardFerry')
+  await p.wait("map.id==='mossbank' && !crossing")
+ }
+ for(let step=0;step<7;step++){
+  const id=await p.eval('goal()')
+  await p.button('book');await p.choose('go:'+id)
+  await p.wait(step===4?"modal==='sol'":"modal==='quest'")
+  if(step===4){
+   assert.ok(await p.eval(`Boolean(document.querySelector('[data-do=readTicket]') && document.querySelector('[data-do="go:bell_ferry"]'))`))
+   await p.choose('helpSol')
+   await p.wait("modal==='quest'")
+  }
+  if(step===2){
+   for(let n=0;n<3;n++)await p.choose('tap')
+  }
+  await p.choose(['quest:yes','quest:Sing','ring','quest:reed','boat:3','quest:star','quest:finish'][step])
+  await p.wait(`state.step===${step+1} && $('shade').hidden`)
+ }
+ const s=await p.eval('({medals:me().medals,team:me().team,ticket:state.discoveries.ticket})')
+ assert.equal(s.medals,1)
+ assert.ok([3,4,8].every(k=>s.team.includes(k)))
+ assert.equal(s.ticket,crossFirst)
+}
 await mkdir(output,{recursive:true})
 try{
  const diagnostic=await fetch(base+'check.php').then(r=>r.text())
  assert.ok(diagnostic.includes('One test explorer entered Scout Lodge'))
+ assert.ok(diagnostic.includes('One test explorer sailed to Lanternfen'))
  assert.ok(diagnostic.includes('Save file<br>'+expectedSave+'</small>'),'The host must be configured with the disposable test save.')
  assert.equal((await fetch(base+'api.php?world=1').then(r=>r.json())).started,false,'Use a fresh, disposable save.')
  assert.equal((await fetch(base+'tests/browser.php')).status,404)
+ assert.equal((await fetch(base+'tests/lantern-cases.php')).status,404)
  assert.equal((await fetch(base+'tests/regression.php')).status,404)
+ if(campaignMode){
+  assert.ok(['campaign-before','campaign-after'].includes(campaignMode))
+  const test=await create(1366,900)
+  await login(test,'Mae Tester')
+  await test.wait("modal==='people'")
+  await close(test)
+  await playMossbank(test,campaignMode==='campaign-after')
+  assert.deepEqual(issues,[])
+  console.log('PASS original campaign and Sol’s crates '+(campaignMode==='campaign-before'?'before crossing':'after a ferry round trip'))
+ }else{
  const parent=await create(1366,900), family=await create(390,844,true)
  // Load the new-player form again after the guide creates the table.
  await login(parent,'Rowan')
@@ -270,10 +326,132 @@ try{
  assert.equal(await family.eval('enabled'),false)
  await family.reload()
  await family.wait("!enabled && map.id==='pantry'")
+ // Start the crossing with the guide in a cottage and a fresh atlas.
+ await family.resize(390,844,true)
+ await parent.button('map');await parent.choose('atlas:region');await parent.choose('toMap:library')
+ await parent.wait("map.id==='library' && !journey")
+ await parent.button('map');await parent.choose('atlas:world')
+ await parent.wait("$('atlasContent').textContent.includes('A boat waits by the river')")
+ await family.button('map');await family.choose('atlas:region');await family.choose('toMap:mossbank')
+ await family.wait("map.id==='mossbank' && !journey")
+ await stopAt(family,'ferry','sol')
+ await family.choose('readTicket')
+ await family.wait("state.discoveries.ticket && $('heading').textContent==='Bell Ferry ticket'")
+ await parent.wait("$('atlasContent').textContent.includes('landing in the fog')")
+ await family.choose('go:bell_ferry')
+ await family.wait("modal==='boarding'")
+ await family.choose('boardFerry')
+ await family.wait("map.id==='reedcross'")
+ if(await family.eval("!$('crossing').hidden"))await family.button('skipCrossing')
+ await family.wait('!crossing')
+ await parent.wait("map.id==='library' && $('atlasContent').textContent.includes('Lanternfen')")
+ assert.equal(await parent.eval("!!sprites[1]"),false)
+ await parent.capture('bellwater-atlas')
+ await close(parent)
+ await parent.button('book');await parent.choose('setTrack:lantern')
+ assert.equal(await parent.eval('tracking()'),'lantern')
+ assert.equal(await family.eval('tracking()'),'main')
+ await close(parent);await parent.button('map');await parent.choose('atlas:world')
+ await family.button('map');await family.choose('atlas:world')
+ assert.ok(await family.eval("$('atlasArt').getBoundingClientRect().width<=390"))
+ await family.capture('bellwater-phone')
+ await close(family)
+ await family.resize(820,1050,true)
+ await stopAt(family,'nella','lantern')
+ await close(family)
+ await family.button('zoomout');await family.button('zoomout')
+ await family.capture('reedcross-dock')
+ await stopAt(family,'bell_sign','lantern')
+ await family.choose('lantern:read')
+ await family.wait("$('hint').textContent.includes('net')")
+ await close(family)
+ await stopAt(family,'net_sign','lantern')
+ await family.choose('lantern:read')
+ await family.wait("state.discoveries.reedcross && $('region').textContent==='Reedcross Landing'")
+ await parent.wait("$('mapParty').textContent.includes('Wren · Reedcross Landing')")
+ await close(family)
+ await family.button('map');await family.choose('atlas:region');await family.choose('toMap:lamphut')
+ await family.wait("map.id==='lamphut' && !journey")
+ await family.reload()
+ await family.wait("map.id==='lamphut'")
+ await close(parent)
+ await parent.button('people');await parent.choose('follow:1')
+ await parent.wait("modal==='boarding' && map.id==='mossbank'")
+ await parent.choose('close')
+ await parent.wait("!journey && !pendingBoard && map.id==='mossbank'")
+ await parent.button('people');await parent.choose('follow:1')
+ await parent.wait("modal==='boarding'")
+ await parent.choose('boardFerry')
+ await parent.wait("map.id==='reedcross'")
+ await family.click('[data-dir="E"]')
+ await family.click('[data-dir="E"]')
+ await parent.wait("map.id==='lamphut' && !journey && dist(me(),state.players[1])<=1",'Find a moving explorer across three transitions')
+ assert.equal(await parent.eval("!!sprites[1]"),true)
+ await family.resize(390,844,true)
+ await family.eval("speechSynthesis.getVoices=()=>[]")
+ await stopAt(family,'lamps','lantern')
+ assert.equal(await family.eval("!!$('sheet').querySelector('[data-do=read]')"),false)
+ await family.choose('lamp:2');await family.choose('lamp:3')
+ await family.choose('checkLamps')
+ await family.wait("$('hint').textContent.includes('three')")
+ await family.choose('undoLamp')
+ await family.wait("$('lampCount').textContent.includes('1 from you')")
+ await family.choose('resetLamps')
+ await family.wait("$('lampCount').textContent.includes('0 from you')")
+ await family.capture('lamp-keeper-puzzle')
+ for(const i of [2,3,4])await family.choose('lamp:'+i)
+ await family.choose('checkLamps')
+ await family.wait("state.lantern.stage===3")
+ await parent.button('book')
+ await family.choose('lantern:nest')
+ await family.wait("state.lantern.stamp && (audio===null || audio.state!=='running')")
+ await parent.wait("$('lanternJournal').textContent.includes('Wren chose the snail nest')")
+ await family.capture('lanternfen-ending')
+ await family.reload()
+ await family.wait("map.id==='lamphut' && state.lantern.dedication==='nest'")
+ await family.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]})
+ assert.equal(await family.eval('reduced.matches'),true)
+ await family.button('map');await family.choose('atlas:region');await family.choose('toMap:boardwalk')
+ await family.wait("map.id==='boardwalk' && !journey")
+ await stopAt(family,'wick','wild')
+ await family.choose('start:wick')
+ await family.wait("modal==='battle'")
+ while(await family.eval('!!me().battle')){
+  const answer=await family.eval('me().battle.hp-me().battle.damage')
+  const token=await family.eval('me().battle.token')
+  await family.choose('hit:'+answer)
+  await family.wait(`!me().battle||me().battle.token!==${JSON.stringify(token)}`)
+ }
+ await family.wait("modal==='reward'")
+ await family.choose('lead:9')
+ await family.wait("me().lead===9 && me().firstMeetings.wick.map==='boardwalk'")
+ await family.button('heart')
+ await family.wait("$('sheet').textContent.includes('Befriended at Firefly Boardwalk')")
+ await close(family)
+ await family.capture('wick-boardwalk')
+ await close(parent)
+ await parent.button('bag');await parent.choose('go:shop')
+ await parent.wait("map.id==='boardwalk' && target==='light_to_dock'",'the shorter route from the hut')
+ await parent.wait("map.id==='reedcross' && modal==='boarding'")
+ // The server commits this ferry action before the response is delivered to the client.
+ await parent.eval(`window.poketopFetch=window.fetch;
+ window.fetch=(url,options)=>{const p=poketopFetch(url,options);
+ if(JSON.parse(options?.body||'{}').cmd==='door')return p.then(response=>new Promise(resolve=>{window.releaseDoor=()=>resolve(response)}));
+ return p}`)
+ await parent.choose('boardFerry')
+ await parent.wait("typeof releaseDoor==='function'")
+ await parent.key('Escape','keyDown');await parent.key('Escape','keyUp')
+ await parent.eval('window.fetch=window.poketopFetch;releaseDoor()')
+ await parent.wait("map.id==='mossbank' && !busy && !crossing")
+ assert.equal(await parent.eval('!!journey||route.length>0'),false)
+ await parent.button('bag');await parent.choose('go:shop')
+ await parent.wait("map.id==='pantry' && modal==='shop'")
+ await close(parent)
  assert.deepEqual(issues,[])
- console.log('PASS XAMPP non-root path, local check, test web guard, two isolated browser contexts, co-op story and shared tune, roster and Find, room refresh, touch pad and canvas exit, keyboard cancellation, zoom and viewports, purchases, cargo splits and reconnect')
+ console.log('PASS baseline browser coverage plus ferry consent, stalled-response cancellation, live atlas, moving Find, hut reconnect, lantern ending, Wick, reduced motion, silent play and the shortcut home')
+ }
 } catch(error){
- console.error(issues)
+ console.error(issues,badResponses)
  throw error
 } finally {
  for(const browserContextId of contexts)await cdp('Target.disposeBrowserContext',{browserContextId})
