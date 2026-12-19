@@ -41,12 +41,24 @@ const dots=(n,on)=>'<div class="dots">'+Array.from({length:n},(_,i)=>'<i class="
 const change=(el,v)=>{if(el._last!==v){el._last=v;el.innerHTML=v}}
 const species=i=>world.species[i][0]
 const sessionName='poketop:'+new URL('.',location.href).pathname
-let key=sessionStorage.getItem(sessionName)||'',newPlayer=true,skin=0,pet=0,links=[],busy=false,connected=true,modal='',beats=0,audio=null,enabled=true,timeout,modalStep,modalRound
+let key=sessionStorage.getItem(sessionName)||'',newPlayer=true,skin=0,pet=0,links=[],busy=false,connected=true
+let modal='',beats=0,audio=null,enabled=localStorage.getItem(sessionName+':sound')!=='off',timeout
+let modalStep,modalLocal,sideStage,workshopBeats=0,bandBeat=-1,bandTimers=[],arrivalTimer
+const actor=()=>({round:state.round,map:me().map,loc:me().loc,from:[me().x,me().y]})
+function unlockAudio(){
+ if(!enabled||navigator.userActivation?.isActive===false)return
+ try{
+  audio=audio||new (window.AudioContext||window.webkitAudioContext)()
+  if(audio.state==='suspended')audio.resume().catch(()=>{})
+ }catch{}
+}
+document.addEventListener('click',unlockAudio,{capture:true})
+document.addEventListener('pointerup',unlockAudio,{capture:true})
+document.addEventListener('keydown',unlockAudio,{capture:true})
 function tone(n=580,d=.13){
  if(!enabled)return
  try{
-  audio=audio||new (window.AudioContext||window.webkitAudioContext)()
-  if(audio.state==='suspended')audio.resume()
+  if(!audio||audio.state!=='running')return
   let osc=audio.createOscillator(),amp=audio.createGain()
   osc.type='triangle';osc.frequency.value=n;osc.connect(amp);amp.connect(audio.destination)
   amp.gain.setValueAtTime(.11,audio.currentTime);amp.gain.exponentialRampToValueAtTime(.0001,audio.currentTime+d)
@@ -96,34 +108,63 @@ function exitGame(){
 }
 function apply(data){
  if(!data.state||state&&state.revision>data.state.revision)return
- let old=state
+ const old=state
  state=data.state
  if(data.links)links=data.links
+ const previous=old?.players[old.me],changed=!old||previous.map!==me().map
+ const newOuting=old&&old.round!==state.round
  if(!old){
   $('welcome').hidden=true;$('game').hidden=false
   document.body.classList.add('playing')
-  resize()
  }
- if(!old||old.round!==state.round||state.paused!==old.paused){
+ if(changed||newOuting){
   stop()
-  if(old&&modal!=='gm')closeSheet()
- }
+  selectMap(me().map)
+  if(old){
+   clearTimeout(arrivalTimer)
+   $('arrival').textContent=map.name
+   $('arrival').hidden=false
+   arrivalTimer=setTimeout(()=>$('arrival').hidden=true,1450)
+  }
+ }else if(old.paused!==state.paused)stop()
+ if(old&&(changed||newOuting||old.paused!==state.paused)&&modal!=='gm')closeSheet()
  updateSprites()
  hud()
- if(old&&old.step!==state.step){if(modal==='quest')closeSheet();if(modal==='book')openPanel('book');toast(state.events.at(-1))}
- if(!state.paused&&me().battle&&(!old||old.players[old.me].battle?.token!==me().battle.token||old.paused))battle()
- if(old&&JSON.stringify(old.check)!==JSON.stringify(state.check)){
+ if(!old)return me().battle&&!state.paused&&battle()
+ const rosterChanged=state.players.some((p,i)=>{
+  const q=old.players[i]
+  return !q||p.map!==q.map||p.online!==q.online||p.lead!==q.lead
+ })
+ if(old.gmNote!==state.gmNote||Boolean(old.check)!==Boolean(state.check))resize()
+ if(modal==='map'){drawMap();refreshMapParty()}
+ if(modal==='people'&&rosterChanged)openPanel('people')
+ if(old.step!==state.step){
+  if(modal==='quest')closeSheet()
+  if(modal==='book'||modal==='board')openPanel(modal)
+  toast(state.events.at(-1))
+ }
+ if(old.music.stage!==state.music.stage){
+  if(modal==='book'||modal==='board')openPanel(modal)
+  if($('guideMusicHint'))$('guideMusicHint').textContent=musicHint()
+  if(modal==='side'&&!busy){
+   const o=byId(sideObject)
+   if(o&&dist(me(),o)<=1)openSide(o)
+  }
+  if(state.music.performances>old.music.performances)playBand()
+ }
+ if(!state.paused&&me().battle&&(previous.battle?.token!==me().battle.token||old.paused))battle()
+ if(JSON.stringify(old.check)!==JSON.stringify(state.check)){
   if(modal==='group'){if(state.check)openPanel('group');else closeSheet()}
   if(!old.check&&state.check){tone(740);toast('Group roll! Tap the yellow dice button.')}
   if(state.check&&Object.keys(state.check.rolls).length===state.check.ids.length)toast(state.events.at(-1))
  }
- if(old&&old.gmNote!==state.gmNote&&state.gmNote)tone(775)
+ if(old.gmNote!==state.gmNote&&state.gmNote)tone(775)
 }
 async function poll(){
  if(!key||busy)return
  const used=key
  try{
-  let data=await request({cmd:'state'})
+  const data=await request({cmd:'state'})
   if(used!==key)return
   if(!connected){connected=true;toast('Back online.')}
   apply(data)
@@ -136,7 +177,7 @@ async function act(a,quiet=false){
  if(busy)return null
  busy=true
  try{
-  const data=await request(a)
+  const data=await request({...actor(),...a})
   if(a.cmd==='logout'){exitGame();return {}}
   apply(data)
   const r=data.result||{}
@@ -146,7 +187,7 @@ async function act(a,quiet=false){
  }catch(e){
   if(e.status===401)exitGame()
   else if(!quiet||!e.status)toast(e.status?e.message:'Lost connection. Check the host computer.')
-  if(!e.status)console.error(e)
+  if(!e.status){connected=false;stop();hud()}
   return null
  }finally{busy=false}
 }
@@ -168,17 +209,18 @@ $('entry').addEventListener('submit',async e=>{
 })
 function hud(){
  let p=me(),q=world.quests[state.step]
- let area=p.x>=36?'Reedwater':p.x<13?'Rustle Woods':p.y<10?'Star Hill':'Mossbank'
- $('region').textContent=connected?area:'Reconnecting…'
+ $('region').textContent=connected?map.name:'Reconnecting…'
  change($('sound'),icon(enabled?'sound':'mute'))
+ $('sound').setAttribute('aria-pressed',String(enabled))
  change($('invite'),icon('party')+(state.code||'Table'))
  change($('profile'),img(p.skin,true,33)+'<span>'+esc(p.name)+'</span>')
  $('chapter').textContent='FIELD TRIP 0'+(state.step<3?1:state.step<5?2:3)+'   /   '+(state.step===7?'COMPLETE':'SHARED QUEST')
  $('title').textContent=q[0];$('objective').textContent=q[1]
- change($('track'),(goal()?'Walk to '+byId(goal()).label:'Explore map')+icon('arrow'))
+ change($('track'),trackLabel()+icon('arrow'))
  change($('miniQuest'),icon('flag')+q[1])
  $('count').textContent=state.players.filter(k=>k.online).length+' online'
- change($('party'),state.players.filter(k=>k.online).map(k=>'<button title="'+esc(k.name)+'" aria-label="'+esc(k.name)+'" data-do="people">'+img(k.skin,true,40)+'</button>').join(''))
+ change($('party'),state.players.map(k=>'<button class="partyPin" data-do="people">'+img(k.skin,true,30)+'<span>'+esc(k.name)+
+  '<small>'+esc(mapName(k.map))+' · '+(k.online?'Online':'Away')+'</small></span></button>').join(''))
  change($('log'),state.events.slice().reverse().map(t=>para(esc(t))).join(''))
  const guide=document.querySelector('.guideBtn')
  guide.hidden=state.me!==0
@@ -186,6 +228,7 @@ function hud(){
  const items=[['map','Map'],['heart','Friends'],['bag','Bag'],['book','Journal'],['dice','Roll']]
  if(state.me===0&&matchMedia('(max-width:940px),(max-height:590px)').matches)items.push(['gm','Guide'])
  change($('tools'),items.map(([n,l])=>b(n,icon(n)+l,'')).join(''))
+ document.body.classList.toggle('indoors',map.id!==world.outdoors)
  $('paused').hidden=!state.paused
  $('group').hidden=!state.check
  if(state.check){
@@ -200,9 +243,9 @@ function hud(){
  $('action').textContent=focusId?(close.length>1?'Choose action':close[0].label+'  ›'):''
 }
 function dialog(id,title,html){
- stop();modal=id
+ stop();modal=id;modalLocal=actor()
  if(window.speechSynthesis)window.speechSynthesis.cancel()
- if(['quest','info','wild','shop','message','group'].includes(id)&&reader())html=b('read',icon('sound')+' Read with me','minor')+html
+ if(['quest','info','wild','shop','message','group','book','side','practice','board'].includes(id)&&reader())html=b('read',icon('sound')+' Read with me','minor')+html
  $('sheet').innerHTML=b('close','×','close')+'<h2 id="heading">'+esc(title)+'</h2>'+html+'<div id="hint" role="status"></div>'
  $('sheet').querySelector('.close').setAttribute('aria-label','Close')
  $('shade').hidden=false;$('shade').scrollTop=0
@@ -221,18 +264,22 @@ function interact(){
 }
 function visit(o){
  if(!o||dist(o,me())>1)return
+ if(o.kind==='door')return useDoor(o)
  if(o.id===goal()){beats=0;return quest()}
+ if(['leader','books','instrument','rhythm'].includes(o.kind))return openSide(o)
+ if(o.kind==='board')return openPanel('board')
+ if(o.kind==='ferrylog'||o.kind==='cargo')return boatPractice(o)
  if(o.kind==='wild')return dialog('wild','Wild '+o.label,img(o.s,false,100)+para(world.species[o.s][2])+small('Play a rhythm duel to make a friend. Bring their shyness down to zero.')+row(b('start:'+o.id,'Play together','primary'),b('close','Maybe later')))
  if(o.kind==='shop'){
   const n=me().coins
   return dialog('shop','Pip’s Pantry',para('Two berries cost 2 coins. You have '+n+'.')+(n>=2?note('How many coins will you have left?')+row(...[n-1,n-2,n].sort(()=>Math.random()-.5).map(k=>b('buy:'+k,k+' coins'))):small('Make a new friend to earn three coins.')))
  }
  if(o.kind==='well')return dialog('spring','The spring',para('Pick berries beside the cool water. Refill your bag up to two berries.')+row(b('start:well','Pick berries','primary')))
- let words={scout:'Follow the little gold flag in your journal. I’ll meet you back here!',log:'The old log makes a deep drum sound. Tap, tap!',pond:'The reeds sway. A frog hums a tune.',ferry:'Two little boats bob against the dock.',hill:'The star watches over the valley.',sign:'West to Rustle Woods. East to Reed Pond. South to the pantry.'}
+ let words={scout:'Follow the little gold flag in your journal. I’ll meet you back here!',log:'The old log makes a deep drum sound. Tap, tap!',pond:'The reeds sway. A frog hums a tune.',ferry:'Two little boats bob against the dock.',hill:'The star watches over the valley.',sign:'West to Rustle Woods. East to Reed Pond. South to the pantry.',pantry_sign:'Two berries for two coins. Walk through the cottage door to meet Pip.'}
  dialog('info',o.label,para(words[o.id])+note(world.quests[state.step][1])+row(b('track',goal()?'Follow quest':'Open map','primary')))
 }
 function quest(){
- modalStep=state.step;modalRound=state.round
+ modalStep=state.step
  const k=modalStep,who=byId(goal())
  if(!who)return
  let parts=[
@@ -265,13 +312,136 @@ function drawMap(){
  g.drawImage(bg,0,0)
  for(let o of active()){
   const x=o.x*24+12,y=o.y*24+12
-  oval(g,x,y,16,16,ink);oval(g,x,y,11,11,o.id===goal()?'#ffcc16':o.kind==='wild'?'#ffeae0':'#88f4c6')
+  const radius=map.id===world.outdoors?11:4
+  oval(g,x,y,radius+2,radius+2,ink);oval(g,x,y,radius,radius,(o.id===goal()||goal()&&o.id===nextDoor(world.outdoors)?.id)?'#ffcc16':o.kind==='wild'?'#ffeae0':'#88f4c6')
  }
- for(let q of state.players.filter(p=>p.online)){
+ for(const q of state.players.filter(p=>p.online&&p.map===map.id)){
   const x=q.x*24+12,y=q.y*24+12
-  oval(g,x,y,23,23,ink);oval(g,x,y,17,17,q.id===state.me?'#eb5446':'#54b2ff')
+  const radius=map.id===world.outdoors?17:6
+  oval(g,x,y,radius+2,radius+2,ink);oval(g,x,y,radius,radius,q.id===state.me?'#eb5446':'#54b2ff')
  }
 }
+function trackLabel(){
+ if(!goal())return 'Explore map'
+ return map.id===world.outdoors?'Walk to '+esc(anywhere(goal()).label):'Head outside to '+esc(anywhere(goal()).label)
+}
+function refreshMapParty(){
+ const panel=$('mapParty')
+ if(panel)change(panel,small(state.players.map(p=>esc(p.name)+' · '+esc(mapName(p.map))+' · '+(p.online?'Online':'Away')).join('<br>')))
+}
+let sideObject,demonstrating=false,workDemo=0
+const musicHint=()=>[
+ 'Meet band leader Jun in the Music Room.',
+ 'Find the book marked Red Leaf in the Seed Library.',
+ 'Visit the Drum Workshop. Help Tern finish five beats.',
+ 'Go to the Music Room and tap the drum.',
+ 'Ring the bell in the Music Room.',
+ 'The song is ready. Visit Jun to hear it again.'
+][state.music.stage]
+const musicStop=()=>['leader','books','rhythm','drum','bell','leader'][state.music.stage]
+function playBand(){
+ for(const timer of bandTimers)clearTimeout(timer)
+ bandTimers=[]
+ const song=[392,494,587,494,440,392,659,587,494,392]
+ const gap=215
+ $('song').hidden=false
+ $('songPulse').textContent='○ ○ ○ ○ ○'
+ for(let i=0;i<song.length;i++){
+  bandTimers.push(setTimeout(()=>{
+   bandBeat=i
+   $('songPulse').textContent=Array.from({length:5},(_,n)=>n===i%5?'●':'○').join(' ')
+   tone(song[i],i===9?.45:.18)
+  },gap*i))
+ }
+ bandTimers.push(setTimeout(()=>{bandBeat=-1;$('song').hidden=true},gap*song.length+400))
+}
+function openSide(o){
+ sideObject=o.id;sideStage=state.music.stage
+ workDemo++
+ demonstrating=false
+ const stage=sideStage
+ if(o.kind==='leader'){
+  return dialog('side',o.label,stage===0?
+   para('“Our song is missing a beat. Can you help?”')+note('“Find a book with a red leaf in the Seed Library.”')+
+   row(b('side:begin','We’ll help!','primary')):
+   para(musicHint())+row(stage===5?b('band','Play our song','gold'):b('go:'+musicStop(),'Follow the clue')))
+ }
+ if(o.kind==='books'){
+  const books=note('🍃 Red Leaf · 🍂 Oak Leaf · ✦ Star Seed')
+  return dialog('side',o.label,books+(stage===1?
+   para('Jun asked for a book with a red leaf. Which one will you open?')+
+   row(b('side:oak-leaf','🍂 Oak Leaf'),b('side:red-leaf','🍃 Red Leaf','gold'),b('side:star-seed','✦ Star Seed')):
+   stage>=2?para('🍃 Red Leaf')+note('Tap the drum. Then ring the bell.'):para(musicHint())))
+ }
+ if(o.kind==='instrument'){
+  return dialog('side',o.label,para(stage===5?'The band is ready for free play.':musicHint())+
+   row(b('instrument:'+o.id,{drum:'Tap the drum',bell:'Ring the bell',shaker:'Shake the shaker'}[o.id],'gold')))
+ }
+ workshopBeats=0
+ dialog('side',o.label,para('“Let’s make five beats. I’ll play two. Can you fill the rest?”')+
+  '<div id="workDots">'+dots(5,2)+'</div><p id="beatCount" class="small" aria-live="polite">2 from Tern + 0 from you</p>'+
+  row(b('workDemo','Play Tern’s two'),b('workReset','Reset'),b('workTap','Tap a beat','gold'),b('workFinish','Try my rhythm','primary'))+
+  (stage===2?'':small('Practice any time. '+musicHint())))
+}
+async function submitSide(answer){
+ const stamped=state.music.stamp
+ const result=await act({cmd:'music',id:sideObject,stage:sideStage,answer,...modalLocal})
+ if(!result||result.hint)return
+ if(sideStage===0||sideStage===1){
+  const o=byId(sideObject)
+  if(o)openSide(o)
+ }else if(sideStage===2){
+  $('hint').textContent='Five beats! '+me().name+' solved the rhythm for the party.'
+  sideStage=state.music.stage
+  modalLocal=actor()
+ }else if(sideStage===4){
+  dialog('side','The band is playing!',para(stamped?'The band played your song again. Your stamp is still in the journal.':'The party earned its music stamp.')+
+   small('Replay the story to help the band again. Your stamp stays in the journal.')+row(b('band','Play it again'),b('close','Keep exploring','primary')))
+ }else closeSheet()
+}
+function workshopAction(action){
+ const counter=$('beatCount')
+ if(!counter)return
+ if(action==='workDemo'){
+  const demo=++workDemo
+  demonstrating=true
+  workshopBeats=0
+  $('workDots').innerHTML=dots(5,0)
+  counter.textContent='Tern is playing…'
+  for(let i=1;i<=2;i++)setTimeout(()=>{
+   if(!$('beatCount')||demo!==workDemo)return
+   tone(220,.14)
+   $('workDots').innerHTML=dots(5,i)
+   if(i===2){demonstrating=false;counter.textContent='2 from Tern + 0 from you'}
+  },i*245)
+  return
+ }
+ if(action==='workReset'){
+  workDemo++
+  demonstrating=false
+  workshopBeats=0
+  $('hint').textContent=''
+ }else if(demonstrating)return
+ if(action==='workTap'&&workshopBeats<5){workshopBeats++;tone(270+workshopBeats*65)}
+ if(action==='workFinish'){
+  if(sideStage===2)return submitSide(workshopBeats)
+  $('hint').textContent=workshopBeats===3?'That makes five! Reset to try it again.':'Tern played two. Try adding three more.'
+ }
+ $('workDots').innerHTML=dots(5,2+workshopBeats)
+ counter.textContent='2 from Tern + '+workshopBeats+' from you = '+(2+workshopBeats)
+}
+function boatPractice(o){
+ dialog('practice',o.label,para('“Today we carried eight seed boxes across the water. Each boat has room for five.”')+
+  note('Put some boxes in the first boat. How many can go in it so both boats can carry the load?')+
+  dots(8,8)+row(...[2,3,4,5,6].map(n=>b('practiceSplit:'+n,n+' boxes'))))
+}
+function checkSplit(first){
+ const second=8-first
+ $('hint').textContent=first<=5&&second<=5?
+  first+' in the first boat and '+second+' in the second. All eight boxes fit! Try another way.':
+  first+' in one boat and '+second+' in the other. A boat with more than five needs help. Try again.'
+}
+
 function openPanel(id){
  const p=me(),q=world.quests[state.step]
  if(id==='message')dialog(id,'From the guide',para(esc(state.gmNote))+row(b('close','Got it','primary')))
@@ -290,9 +460,11 @@ function openPanel(id){
    small('If the roll falls short, invent a funny twist and keep going.')+row(b('startCheck','Invite the party','primary')))
  }
  if(id==='map'){
-  dialog(id,'Mossbank Valley','<canvas id="overview"></canvas>'+small('Red is you. Blue is your party. Gold marks the quest. Pick a stop to walk there.')+
-  '<div class="trail">'+active().map(o=>b('go:'+o.id,(o.kind==='wild'?img(o.s,false,28):'')+o.label,o.id===goal()?'gold':'choice')).join('')+'</div>')
-  drawMap()
+  dialog(id,map.name,'<canvas id="overview" aria-label="Map of '+esc(map.name)+'"></canvas>'+
+   small('Red marks you. Blue marks explorers here. Gold points toward the main quest.')+
+   '<div id="mapParty"></div>'+small('Pick a stop to walk there.')+
+   '<div class="trail">'+active().map(o=>b('go:'+o.id,(o.kind==='wild'?img(o.s,false,28):'')+esc(o.label),o.id===goal()?'gold':'choice')).join('')+'</div>')
+  drawMap();refreshMapParty()
  }
  if(id==='profile'){
   dialog(id,p.name,'<div class="pill">'+img(p.skin,true,62)+img(p.lead,false,62)+(state.me===0?'Guide':'Explorer')+'</div>'+para('Move with the arrow keys, WASD, the touch pad, or tap a spot on the map.')+para('Tap a creature to walk to it. Use E or the gold button nearby to interact. Press M for the map.')+small('Sign in later using this name and your four-digit PIN. Every step is saved.')+row(b('people','Players'),b('logout','Sign out')))
@@ -301,21 +473,30 @@ function openPanel(id){
   const host=state.me===0
   let address=links.map(v=>'<div class="pill">'+esc(v)+'</div>').join('')
   dialog(id,host?'Invite players':'Our table',(host?para('Open this address on another device on the same Wi-Fi.')+(address||small('Use this computer’s Wi-Fi IP in place of localhost in '+esc(new URL('.',location.href).href)+'.'))+note('Choose New player. Table code <strong>'+state.code+'</strong>')+small('Each tab can play a different explorer. Use a new tab for another local player.'):'')+
-   state.players.map(q=>'<div class="unit">'+img(q.skin,true,46)+'<div>'+esc(q.name)+(q.id===0?' · Guide':'')+'<small>'+(q.online?'Online':'Away')+' · '+species(q.lead)+'</small></div>'+(q.online&&q.id!==state.me?b('follow:'+q.id,'Find','minor'):'')+'</div>').join('')+row(b('close','Back to the valley','primary')))
+   state.players.map(q=>'<div class="unit">'+img(q.skin,true,46)+'<div>'+esc(q.name)+(q.id===0?' · Guide':'')+'<small>'+esc(mapName(q.map))+' · '+(q.online?'Online':'Away')+' · '+species(q.lead)+'</small></div>'+(q.online&&q.id!==state.me?b('follow:'+q.id,'Find','minor'):'')+'</div>').join('')+row(b('close','Back to the valley','primary')))
  }
  if(id==='heart'||id==='bag'){
   const team=id==='heart'
   dialog(id,team?'Friends · '+p.team.length+' / '+world.species.length:'My bag',team?small('Pick a friend to walk with you. Discover new ones along the trail.')+p.team.map(s=>b('lead:'+s,img(s,false,58)+'<div>'+species(s)+(p.lead===s?' · Following':'')+'<small>'+world.species[s][2]+'</small></div>','unit')).join(''):
-   note(p.coins+' coins · '+p.berries+' berries · '+p.medals+' medals')+para('Give berries to wild creatures in a rhythm duel. The spring refills up to two for free.')+row(b('go:shop','Visit pantry'),b('go:well','Visit spring')))
+   note(p.coins+' coins · '+p.berries+' berries · '+p.medals+' medals'+(state.music.stamp?' · Music stamp':''))+para('Give berries to wild creatures in a rhythm duel. The spring refills up to two for free.')+row(b('go:shop','Visit pantry'),b('go:well','Visit spring')))
  }
- if(id==='book'||id==='story'){
-  dialog('book',q[0],note(q[1])+row(b('track',goal()?'Walk to '+byId(goal()).label:'Explore map','primary'))+
-  '<h3>Our trail</h3>'+state.events.slice(-10).reverse().map(t=>small(esc(t))).join(''))
+ if(['book','story','board'].includes(id)){
+  const m=state.music
+  const clue=m.finder?para('“Tap the drum. Then ring the bell.”')+small(esc(m.finder)+' found the red leaf book.'):''
+  const drummer=m.drummer?small(esc(m.drummer)+' finished the five-beat rhythm.'):''
+  dialog(id==='board'?'board':'book',id==='board'?'Trail board':'Journal',small('You are in '+esc(map.name)+'.')+
+   '<h3>'+esc(q[0])+'</h3>'+note(q[1])+row(b('track',trackLabel(),'primary'))+
+   (map.id===world.outdoors?'':row(b('go:'+nextDoor(world.outdoors).id,'Walk to the exit')))+
+   '<h3>The Missing Beat</h3>'+para(musicHint())+clue+drummer+
+   (m.stamp?note('Music stamp earned. Story replay lets the band ask for help again. You keep your stamp.'): '')+
+   row(b('go:'+musicStop(),'Walk to '+esc(mapName(anywhere(musicStop()).map))))+
+   '<h3>Our trail</h3>'+state.events.slice(-10).reverse().map(t=>small(esc(t))).join(''))
  }
  if(id==='gm'&&state.me===0){
   dialog(id,'Guide desk',note(q[1])+small('Guide tip · '+['Ask a player to read the clue aloud.','Let your child make up a rescue plan.','Tap twice. Let them complete the five beats.','Try sounding out the word “reed”.','Count out eight toys. Several answers work.','Ask what happens when the sun sets.','Ask each explorer for a favorite moment.','Make up your own encounter or replay the trail.'][state.step])+
   row(b('pause',state.paused?'Resume':'Pause','gold'),b('gather','Gather at camp'))+
   row(state.check?b('group','View group roll','primary'):b('groupSetup','Start a group roll','primary'))+
+  '<h3>The Missing Beat</h3><p class="small" id="guideMusicHint">'+musicHint()+'</p>'+row(b('musicHint','Share this hint'))+
   '<h3>Tell a story</h3><textarea id="narrate" rows="2" maxlength="160" placeholder="A twig snaps in the woods…">'+esc(state.gmNote)+'</textarea>'+
   row(b('guide','Show everyone','primary'),b('clear','Clear'))+
   '<h3>Wild encounters</h3>'+small('Place a creature close to you. Each explorer can make friends with it once.')+
@@ -329,10 +510,27 @@ async function action(raw){
  if(busy&&doit!=='close'&&doit!=='sound'&&!walking)return
  if(doit==='read')return readAloud()
  if(doit==='close')return closeSheet()
- if(doit==='sound'){enabled=!enabled;tone();return hud()}
+ if(doit==='sound'){
+  enabled=!enabled
+  localStorage.setItem(sessionName+':sound',enabled?'on':'off')
+  if(enabled){unlockAudio();tone()}
+  else if(audio)audio.suspend().catch(()=>{})
+  return hud()
+ }
  if(doit==='zoomin'||doit==='zoomout'){zoom=Math.max(-2,Math.min(3,zoom+(doit==='zoomin'?1:-1)));return resize()}
  if(doit==='interact')return interact()
  if(doit==='visit')return visit(byId(v))
+ if(doit==='musicHint')return act({cmd:'guide',text:musicHint()})
+ if(doit==='band')return playBand()
+ if(doit==='practiceSplit')return checkSplit(+v)
+ if(doit==='side')return submitSide(v)
+ if(doit==='instrument'){
+  tone({drum:165,bell:784,shaker:420}[v],v==='bell'?.3:.14)
+  if([3,4].includes(sideStage))return submitSide('play')
+  $('hint').textContent={drum:'Thump!',bell:'Ding!',shaker:'Shake, shake!'}[v]
+  return
+ }
+ if(doit==='workTap'||doit==='workReset'||doit==='workDemo'||doit==='workFinish')return workshopAction(doit)
  if(doit==='startCheck'){
   if(await act({cmd:'startCheck',text:$('challenge').value,target:Number($('goalNumber').value)}))openPanel('group')
   return
@@ -350,8 +548,8 @@ async function action(raw){
  if(doit==='go'||doit==='track'||doit==='follow'){
   closeSheet()
   if(doit==='track'&&!goal())return openPanel('map')
-  if(doit==='follow')return go(state.players[+v],false)
-  return go(byId(doit==='go'?v:goal()))
+  if(doit==='follow')return go(state.players[+v],false,+v)
+  return go(anywhere(doit==='go'?v:goal()))
  }
  if(doit==='logout')return act({cmd:'logout'})
  if(doit==='lead'){
@@ -364,12 +562,12 @@ async function action(raw){
   return quest()
  }
  if(['ring','quest','boat'].includes(doit)){
-  let r=await act({cmd:'quest',step:modalStep,round:modalRound,id:world.quests[modalStep][2],answer:doit==='ring'?beats:doit==='boat'?+v:v})
+  let r=await act({cmd:'quest',step:modalStep,...modalLocal,id:world.quests[modalStep][2],answer:doit==='ring'?beats:doit==='boat'?+v:v})
   if(r&&!r.hint){closeSheet();tone(880)}
   return
  }
  if(doit==='buy'||doit==='start'){
-  let r=await act({cmd:'visit',id:doit==='buy'?'shop':v,answer:doit==='buy'?+v:null})
+  let r=await act({cmd:'visit',...modalLocal,id:doit==='buy'?'shop':v,answer:doit==='buy'?+v:null})
   if(r&&!r.hint&&!me().battle)closeSheet()
   return
  }
@@ -383,7 +581,7 @@ async function action(raw){
   }else{tone(600);if(r.die)toast('You rolled a '+r.die+'!')}
   return
  }
- if(doit==='restart'||doit==='gather')return dialog('confirm',doit==='restart'?'Replay the story?':'Gather at camp?',para(doit==='restart'?'Everyone returns to camp. Reset quests and encounters, keeping friends, medals and supplies.':'All explorers return to camp. Open duels will end.')+row(b('confirm:'+doit,'Confirm','gold'),b('gm','Cancel')))
+ if(doit==='restart'||doit==='gather')return dialog('confirm',doit==='restart'?'Replay the story?':'Gather at camp?',para(doit==='restart'?'Everyone returns to camp. Reset the quests and encounters. Everyone keeps their friends, medals, supplies and music stamp.':'All explorers return to camp. Open duels will end.')+row(b('confirm:'+doit,'Confirm','gold'),b('gm','Cancel')))
  if(['confirm','pause','pauseBattle','guide','clear','level','grant','spawn'].includes(doit)){
   const cmd=doit==='confirm'?v:doit==='clear'?'guide':doit==='pauseBattle'?'pause':doit
   let r=await act({cmd,s:+v,value:+v,text:doit==='guide'?$('narrate').value:''})
@@ -403,8 +601,8 @@ async function init(){
  try{
   const firstResponse=await fetch('./api.php?world=1',{cache:'no-store'})
   world=await firstResponse.json()
-  if(!firstResponse.ok||!world.grid)throw new Error(world.error||'Missing map data.')
-  reader();bg=scenery(world);resize();options();mode(!world.started);$('enter').disabled=false
+  if(!firstResponse.ok||!world.maps)throw new Error(world.error||'Missing map data.')
+  reader();selectMap(world.outdoors);options();mode(!world.started);$('enter').disabled=false
   requestAnimationFrame(frame)
   if(key)await poll()
   let polling=false

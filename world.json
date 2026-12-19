@@ -24,7 +24,7 @@
     "TT..,,,,---.T.--....-HHHHH......~~~~....HHHHH.,,,,,.TT",
     "TT.T,,,,---T..--....-HHHHH..TT.T~~~~T...HHHHH.,,,,,.TT",
     "TT.T,,,,---...-------HHHHH..T.T.~~~~....HHHHH.,,,,,.TT",
-    "TT..,,,,---..T---------X--,,,,,.~~~~.TFF---FFF.T....TT",
+    "TT..,,,,---..T------------,,,,,.~~~~.TFF---FFF.T....TT",
     "TT..,,,,---.........---...,,,,,.~~~~..T.---T.....T..TT",
     "TT..T...--HHHHHTFFF.---T..,,,,,.~~~~....---.........TT",
     "TT......--HHHHH-----------------====-X----------T...TT",
@@ -35,38 +35,6 @@
     "TT........T.T.............T.T...~~~~.T............T.TT",
     "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT~~~~TTTTTTTTTTTTTTTTTT",
     "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT~~~~TTTTTTTTTTTTTTTTTT"
-  ],
-  "houses": [
-    [
-      16,
-      14,
-      0
-    ],
-    [
-      26,
-      13,
-      1
-    ],
-    [
-      23,
-      23,
-      2
-    ],
-    [
-      42,
-      23,
-      0
-    ],
-    [
-      12,
-      28,
-      1
-    ],
-    [
-      7,
-      17,
-      2
-    ]
   ],
   "species": [
     [
@@ -157,11 +125,11 @@
       "s": 8
     },
     {
-      "id": "shop",
-      "kind": "shop",
-      "x": 23,
+      "id": "pantry_sign",
+      "kind": "sign",
+      "x": 25,
       "y": 24,
-      "label": "Pip's Pantry",
+      "label": "Pantry sign",
       "s": 2
     },
     {
@@ -320,5 +288,383 @@
       24,
       18
     ]
-  ]
+  ],
+  "version": "0.2.0",
+  "outdoors": "mossbank",
+  "doors": [
+    {
+      "id": "enter_lodge",
+      "kind": "door",
+      "label": "Scout Lodge",
+      "x": 16,
+      "y": 15,
+      "anchor": [
+        16,
+        14,
+        0
+      ],
+      "to": "lodge",
+      "land": [
+        4,
+        6
+      ],
+      "face": "N"
+    },
+    {
+      "id": "enter_music",
+      "kind": "door",
+      "label": "Music Room",
+      "x": 26,
+      "y": 14,
+      "anchor": [
+        26,
+        13,
+        1
+      ],
+      "to": "music",
+      "land": [
+        6,
+        7
+      ],
+      "face": "N"
+    },
+    {
+      "id": "enter_pantry",
+      "kind": "door",
+      "label": "Pip’s Pantry",
+      "x": 23,
+      "y": 24,
+      "anchor": [
+        23,
+        23,
+        2
+      ],
+      "to": "pantry",
+      "land": [
+        8,
+        6
+      ],
+      "face": "N"
+    },
+    {
+      "id": "enter_boats",
+      "kind": "door",
+      "label": "Boat House",
+      "x": 42,
+      "y": 24,
+      "anchor": [
+        42,
+        23,
+        0
+      ],
+      "to": "boats",
+      "land": [
+        3,
+        6
+      ],
+      "face": "N"
+    },
+    {
+      "id": "enter_library",
+      "kind": "door",
+      "label": "Seed Library",
+      "x": 12,
+      "y": 29,
+      "anchor": [
+        12,
+        28,
+        1
+      ],
+      "to": "library",
+      "land": [
+        6,
+        7
+      ],
+      "face": "N"
+    },
+    {
+      "id": "enter_workshop",
+      "kind": "door",
+      "label": "Drum Workshop",
+      "x": 7,
+      "y": 18,
+      "anchor": [
+        7,
+        17,
+        2
+      ],
+      "to": "workshop",
+      "land": [
+        5,
+        6
+      ],
+      "face": "N"
+    }
+  ],
+  "rooms": {
+    "lodge": {
+      "name": "Scout Lodge",
+      "theme": "lodge",
+      "grid": [
+        "###########",
+        "###xxx#####",
+        "#.........#",
+        "#..rrr..x.#",
+        "#..rrr..x.#",
+        "#x.rrr....#",
+        "#...r...+.#",
+        "#...r.....#",
+        "####e######"
+      ],
+      "objects": [
+        {
+          "id": "board",
+          "kind": "board",
+          "x": 5,
+          "y": 1,
+          "label": "Trail board"
+        }
+      ],
+      "doors": [
+        {
+          "id": "exit_lodge",
+          "kind": "door",
+          "label": "Back to Mossbank",
+          "x": 4,
+          "y": 8,
+          "to": "mossbank",
+          "land": [
+            17,
+            16
+          ],
+          "face": "S"
+        }
+      ]
+    },
+    "music": {
+      "name": "Music Room",
+      "theme": "music",
+      "grid": [
+        "#############",
+        "#xx.....xx###",
+        "#.sxssxssxs.#",
+        "#.sssssssss.#",
+        "#.........x.#",
+        "#.x.rrrrr.x.#",
+        "#...rrrrr...#",
+        "#.+.rrrrr...#",
+        "#.....r.....#",
+        "######e######"
+      ],
+      "objects": [
+        {
+          "id": "leader",
+          "kind": "leader",
+          "x": 6,
+          "y": 2,
+          "label": "Band leader Jun"
+        },
+        {
+          "id": "drum",
+          "kind": "instrument",
+          "x": 3,
+          "y": 2,
+          "label": "Drum"
+        },
+        {
+          "id": "bell",
+          "kind": "instrument",
+          "x": 9,
+          "y": 2,
+          "label": "Bell"
+        },
+        {
+          "id": "shaker",
+          "kind": "instrument",
+          "x": 10,
+          "y": 4,
+          "label": "Shaker"
+        }
+      ],
+      "doors": [
+        {
+          "id": "exit_music",
+          "kind": "door",
+          "label": "Back to Mossbank",
+          "x": 6,
+          "y": 9,
+          "to": "mossbank",
+          "land": [
+            27,
+            15
+          ],
+          "face": "S"
+        }
+      ]
+    },
+    "pantry": {
+      "name": "Pip’s Pantry",
+      "theme": "pantry",
+      "grid": [
+        "############",
+        "###xxx##xxx#",
+        "#..........#",
+        "#.xxxxxx...#",
+        "#.r........#",
+        "#.r..x..xx.#",
+        "#.+..x.....#",
+        "#.......r..#",
+        "########e###"
+      ],
+      "objects": [
+        {
+          "id": "shop",
+          "kind": "shop",
+          "x": 5,
+          "y": 3,
+          "label": "Pip’s counter"
+        }
+      ],
+      "doors": [
+        {
+          "id": "exit_pantry",
+          "kind": "door",
+          "label": "Back to Mossbank",
+          "x": 8,
+          "y": 8,
+          "to": "mossbank",
+          "land": [
+            24,
+            25
+          ],
+          "face": "S"
+        }
+      ]
+    },
+    "boats": {
+      "name": "Boat House",
+      "theme": "boats",
+      "grid": [
+        "############",
+        "#~~.xx.....#",
+        "#~~........#",
+        "#~~.x...xx.#",
+        "#~~.x......#",
+        "#~~=...+...#",
+        "#~~=......x#",
+        "#..........#",
+        "###e########"
+      ],
+      "objects": [
+        {
+          "id": "ferrylog",
+          "kind": "ferrylog",
+          "x": 5,
+          "y": 1,
+          "label": "Ferry log"
+        },
+        {
+          "id": "cargo",
+          "kind": "cargo",
+          "x": 8,
+          "y": 3,
+          "label": "Cargo boxes"
+        }
+      ],
+      "doors": [
+        {
+          "id": "exit_boats",
+          "kind": "door",
+          "label": "Back to Mossbank",
+          "x": 3,
+          "y": 8,
+          "to": "mossbank",
+          "land": [
+            41,
+            25
+          ],
+          "face": "S"
+        }
+      ]
+    },
+    "library": {
+      "name": "Seed Library",
+      "theme": "library",
+      "grid": [
+        "###########",
+        "#xxx.x.xxx#",
+        "#.........#",
+        "#x.rrrrr.x#",
+        "#..rrxrr..#",
+        "#x.rrrrr..#",
+        "#.......+.#",
+        "#..xx.....#",
+        "#.....r...#",
+        "######e####"
+      ],
+      "objects": [
+        {
+          "id": "books",
+          "kind": "books",
+          "x": 5,
+          "y": 1,
+          "label": "Leaf books"
+        }
+      ],
+      "doors": [
+        {
+          "id": "exit_library",
+          "kind": "door",
+          "label": "Back to Mossbank",
+          "x": 6,
+          "y": 9,
+          "to": "mossbank",
+          "land": [
+            13,
+            30
+          ],
+          "face": "S"
+        }
+      ]
+    },
+    "workshop": {
+      "name": "Drum Workshop",
+      "theme": "workshop",
+      "grid": [
+        "##########",
+        "#xx..xxxx#",
+        "#........#",
+        "#.x.rr...#",
+        "#.x.rr...#",
+        "#...rr.x.#",
+        "#.+....x.#",
+        "#....r...#",
+        "#####e####"
+      ],
+      "objects": [
+        {
+          "id": "rhythm",
+          "kind": "rhythm",
+          "x": 6,
+          "y": 1,
+          "label": "Drummer Tern"
+        }
+      ],
+      "doors": [
+        {
+          "id": "exit_workshop",
+          "kind": "door",
+          "label": "Back to Mossbank",
+          "x": 5,
+          "y": 8,
+          "to": "mossbank",
+          "land": [
+            8,
+            19
+          ],
+          "face": "S"
+        }
+      ]
+    }
+  }
 }

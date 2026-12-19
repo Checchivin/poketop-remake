@@ -152,3 +152,30 @@ svg{width:22px;height:22px;flex-shrink:0}
  #group:not([hidden])+#notice{top:118px}
  #notice{max-width:76%;font-size:14px}
 }
+
+/* Keep room floors and their controls in separate parts of the viewport. */
+#party{display:grid;gap:5px}
+#party .partyPin{justify-content:flex-start;text-align:left;padding:5px 8px}
+#party .partyPin:after{display:none}
+.partyPin small{display:block;font-size:12px;color:#536e64}
+#song{position:fixed;z-index:11;left:50%;transform:translateX(-50%);top:calc(var(--bar) + 8px);
+ background:#fff0af;color:#573850;border:2px solid #573850;border-radius:12px;
+ padding:8px 14px;text-align:center;width:max-content;max-width:90%;pointer-events:none}
+#beatCount{margin-top:0}
+@media(max-width:940px),(max-height:590px){
+ #region{display:block;line-height:1.12;font-size:14px;padding-left:6px}
+ #bar .brand span{display:none}
+ .indoors #miniQuest{max-height:45px;overflow:hidden}
+ .indoors #notice{top:57px}
+ .indoors #group:not([hidden])+#notice{top:116px}
+ .indoors #group{top:59px}
+}
+@media(prefers-reduced-motion:reduce){
+ button:active:not(:disabled),#action:active{transform:none}
+}
+#arrival{position:absolute;right:76px;top:15px;border:2px solid var(--ink);border-radius:12px;
+ background:var(--paper);padding:7px 11px;color:var(--ink);box-shadow:0 2px var(--ink)}
+#songPulse{display:inline-block;font-size:14px;min-width:70px;color:#b14e5a}
+@media(max-width:940px),(max-height:590px){
+ #arrival{right:59px;top:57px;font-size:13px}
+}

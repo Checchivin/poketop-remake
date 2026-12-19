@@ -1,15 +1,26 @@
 const $=id=>document.getElementById(id)
 const canvas=$('land'),ctx=canvas.getContext('2d')
-let world,bg,state,zoom=0,camera={x:0,y:0},sprites={},route=[],target=null,held='',lastStep=0,walking=false,focusId=null
+const scene=document.createElement('canvas'),g=scene.getContext('2d')
+const sceneryCache=new Map()
+const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+let world,map,bg,state,zoom=0,camera={x:0,y:0},viewport
+let sprites={},route=[],target=null,journey=null,held='',lastStep=0,walking=false,focusId=null
+let transitionAt=0
 const vectors={N:[0,-1],S:[0,1],E:[1,0],W:[-1,0]}
-const dist=(p,o)=>Math.max(Math.abs(p.x-o.x),Math.abs(p.y-o.y))
-const objects=()=>world.objects.concat(state?.extras||[])
 const me=()=>state.players[state.me]
-const active=()=>objects().filter(o=>o.kind!=='wild'||!me().met.includes(o.id))
+const dist=(p,o)=>p.map&&o.map&&p.map!==o.map?Infinity:Math.max(Math.abs(p.x-o.x),Math.abs(p.y-o.y))
+const objects=(id=map.id)=>world.maps[id].objects.concat(world.maps[id].doors,(state?.extras||[]).filter(o=>o.map===id))
+const active=()=>objects().filter(o=>o.kind!=='wild'||!state||!me().met.includes(o.id))
 const byId=id=>active().find(o=>o.id===id)
+const anywhere=id=>Object.keys(world.maps).flatMap(id=>objects(id)).find(o=>o.id===id)
 const goal=()=>world.quests[state.step][2]
-const free=(x,y)=>'.,-='.includes(world.grid[y]?.[x]||'#')
+const free=(x,y)=>'.,-=res+'.includes(map.grid[y]?.[x]||'#')
+const mapName=id=>world.maps[id].name
+function nextDoor(id){
+ return map.doors.find(d=>d.to===id)||map.doors.find(d=>d.to===world.outdoors)
+}
 function findPath(origin,point,adjacent=false){
+ if(dist(origin,point)===Infinity)return null
  const queue=[{x:origin.x,y:origin.y,path:[]}], seen=new Set([origin.x+','+origin.y])
  for(let head=0;head<queue.length;head++){
   const p=queue[head]
@@ -22,92 +33,163 @@ function findPath(origin,point,adjacent=false){
  }
  return null
 }
+function selectMap(id){
+ map=world.maps[id]
+ canvas.setAttribute('aria-label',map.name+'. Tap a floor or path to walk, or use the arrow keys.')
+ if(!sceneryCache.has(id))sceneryCache.set(id,map.theme==='outdoors'?scenery(map):roomScenery(map))
+ bg=sceneryCache.get(id)
+ sprites={}
+ camera={x:0,y:0}
+ transitionAt=performance.now()
+ resize()
+}
 function resize(){
- const width=canvas.clientWidth,height=canvas.clientHeight
- const scale=Math.max(1.25,Math.min(5,(width<600?1.95:width<960?2.45:3)+zoom*.5))
- canvas.width=Math.min(bg.width,Math.round(width/scale))
- canvas.height=Math.min(bg.height,Math.round(height/scale))
+ const dpr=Math.min(2,window.devicePixelRatio||1)
+ const width=canvas.clientWidth,height=canvas.clientHeight,indoors=map.theme!=='outdoors'
+ const wide=indoors&&height<440&&width>=height*1.65
+ const compact=matchMedia('(max-width:940px),(max-height:590px)').matches
+ const notice=Boolean(state?.gmNote),group=Boolean(state?.check)
+ const controls=compact?(notice&&group?150:group||notice?105:52):(notice&&group?121:group||notice?63:16)
+ const top=indoors?(wide?14:Math.min(controls,Math.round(height*.34))):0
+ const bottom=indoors?(wide?10:compact?110:94):0
+ const available=Math.max(60,height-top-bottom)
+ const availableWidth=wide?width-Math.min(320,width*.43):width
+ const base=width<600?1.95:width<960?2.45:3
+ const fit=Math.min((availableWidth-18)/bg.width,(available-8)/bg.height,base)
+ const cssScale=indoors?fit*1.18**zoom:Math.max(1.25,Math.min(5,base+zoom*.5))
+ const scale=cssScale*dpr
+ canvas.width=Math.round(width*dpr)
+ canvas.height=Math.round(height*dpr)
  ctx.imageSmoothingEnabled=false
+ scene.width=Math.max(1,Math.min(bg.width,Math.floor(availableWidth/cssScale)))
+ scene.height=Math.max(1,Math.min(bg.height,Math.floor(available/cssScale)))
+ viewport={scale,x:Math.round((canvas.width-scene.width*scale)/2),
+  y:Math.round(dpr*top+(available*dpr-scene.height*scale)/2)}
+ if(state)hud()
 }
 function updateSprites(){
  const now=performance.now()
  for(const q of state.players){
-  let s=sprites[q.id]
-  if(!s||dist(s,q)>1){sprites[q.id]={x:q.x,y:q.y,px:q.x,py:q.y,start:0,tailX:q.x-.68,tailY:q.y+.17};continue}
+  if(q.map!==map.id){delete sprites[q.id];continue}
+  const s=sprites[q.id]
+  if(!s||Math.abs(s.x-q.x)+Math.abs(s.y-q.y)>1){
+   const behind=vectors[q.face]||vectors.S
+   const fx=q.x-behind[0],fy=q.y-behind[1]
+   const safe=free(fx,fy)
+   sprites[q.id]={x:q.x,y:q.y,px:q.x,py:q.y,start:0,
+    fx:safe?fx:q.x,fy:safe?fy:q.y,prevFX:safe?fx:q.x,prevFY:safe?fy:q.y}
+   continue
+  }
   if(s.x!==q.x||s.y!==q.y){
+   s.prevFX=s.fx;s.prevFY=s.fy;s.fx=s.x;s.fy=s.y
    s.px=s.x;s.py=s.y;s.x=q.x;s.y=q.y;s.start=now
   }
  }
 }
-function draw(t){
+function draw(time){
  if(!bg)return
- const W=canvas.width,H=canvas.height
- const live=state?state.players.filter(p=>p.online||p.id===state.me):[]
+ const t=reduced.matches?0:time
+ const W=scene.width,H=scene.height
+ const live=state?state.players.filter(p=>p.map===map.id&&(p.online||p.id===state.me)):[]
  const positions=live.map(q=>{
-  const s=sprites[q.id],a=Math.min(1,(t-s.start)/145)
-  const x=s.px+(s.x-s.px)*a,y=s.py+(s.y-s.py)*a
-  return {q,s,x,y,moving:a<1}
+  const s=sprites[q.id],a=reduced.matches?1:Math.min(1,Math.max(0,(time-s.start)/145))
+  return {q,s,a,x:s.px+(s.x-s.px)*a,y:s.py+(s.y-s.py)*a}
  })
  const mine=positions.find(p=>p.q.id===state?.me)
  const cx=mine?mine.x:20+Math.sin(t/13000)*3,cy=mine?mine.y:15
  camera.x=Math.round(Math.max(0,Math.min(bg.width-W,(cx+.5)*tile-W/2)))
  camera.y=Math.round(Math.max(0,Math.min(bg.height-H,(cy+.5)*tile-H*.51)))
- ctx.save();ctx.translate(-camera.x,-camera.y)
- ctx.drawImage(bg,0,0)
- for(let k=0;k<65;k++){
-  let x=32*tile+(k*41+Math.floor(t/160))%93,y=(k*119)%bg.height
-  if(world.grid[Math.floor(y/tile)][Math.floor(x/tile)]==='~')box(ctx,x,y,3,1,'#aff6e6')
+ g.save();g.translate(-camera.x,-camera.y)
+ g.drawImage(bg,0,0)
+ if(map.theme==='outdoors')outdoorEffects(g,t,bg,map)
+ for(const r of route)oval(g,r.x*tile+12,r.y*tile+12,2,2,'#fff9cb')
+ const marker=state&&goal()?(map.id===world.outdoors?byId(goal()):nextDoor(world.outdoors)):null
+ const items=(state?active():objects()).map(o=>({o,y:o.y}))
+ for(const p of positions)items.push(p)
+ for(const {o,q,s,x,y,a} of items.sort((a,b)=>a.y-b.y||Number(a.q?.id===state?.me)-Number(b.q?.id===state?.me))){
+  if(o){
+   const ox=o.x*tile+12,oy=o.y*tile+21
+   drawObject(g,o,ox,oy,t)
+   if(o.id===marker?.id)drawMarker(g,ox+(map.id===world.outdoors?0:16),oy-25,t)
+   if(state&&dist(me(),o)<=2&&o.id!==focusId&&o.kind!=='door')label(g,ox,oy-26,o.label)
+   continue
+  }
+  const same=live.filter(p=>p.x===q.x&&p.y===q.y)
+  const offset=(same.indexOf(q)-(same.length-1)/2)*Math.min(8,22/same.length)
+  const xx=Math.round(x*tile+12+offset),yy=Math.round(y*tile+21)
+  const tx=Math.round((s.prevFX+(s.fx-s.prevFX)*a)*tile+6)
+  const ty=Math.round((s.prevFY+(s.fy-s.prevFY)*a)*tile+22)
+  shadow(g,tx,ty,6);critter(g,tx,ty,q.lead,Math.round(1+Math.sin(t/185)))
+  shadow(g,xx,yy);trainer(g,xx,yy,q.skin,q.face,a<1?1:0)
+  if(same.length===1||q.id===state.me)label(g,xx,yy-28,q.name,q.id===state.me?'#fffde6':ink,q.id===state.me?'#184d46':'#fffbe2')
  }
- for(let r of route)oval(ctx,r.x*tile+12,r.y*tile+12,2,2,'#fff9cb')
- for(let o of (state?active():objects())){
-  let x=o.x*tile+12,y=o.y*tile+21
-  drawObject(ctx,o,x,y,t)
-  if(state&&goal()===o.id)drawMarker(ctx,x,y-25,t)
-  else if(state&&dist(me(),o)<=2&&o.id!==focusId)label(ctx,x,y-26,o.label)
- }
- for(let {q,s,x,y,moving} of positions.sort((a,b)=>a.y-b.y||Number(a.q.id===state.me)-Number(b.q.id===state.me))){
-  let same=live.filter(p=>p.x===q.x&&p.y===q.y)
-  let offset=(same.indexOf(q)-(same.length-1)/2)*9
-  const xx=Math.round(x*24+12+offset),yy=Math.round(y*24+21)
-  if(Math.hypot(x-s.tailX,y-s.tailY)>.81){s.tailX+=(x-s.tailX)*.19;s.tailY+=(y-s.tailY)*.19}
-  let tx=Math.round(s.tailX*24+12),ty=Math.round(s.tailY*24+21)
-  shadow(ctx,tx,ty,6);critter(ctx,tx,ty,q.lead,Math.round(1+Math.sin(t/185)))
-  shadow(ctx,xx,yy)
-  trainer(ctx,xx,yy,q.skin,q.face,moving?1:0)
-  if(same.length===1||q.id===state.me)label(ctx,xx,yy-28,q.name,q.id===state.me?'#fffde6':ink,q.id===state.me?'#184d46':'#fffbe2')
- }
- ctx.restore()
- // Light drifting pollen.
- for(let k=0;k<18;k++){
-  let x=Math.floor((k*109+t/85)%W),y=Math.floor((k*89+t/120+5*Math.sin(k+t/900))%H)
-  box(ctx,x,y,2,1,'#fffacd99')
+ if(map.id==='music')bandLights(g,state?.music.stage===5,bandBeat)
+ g.restore()
+ box(ctx,0,0,canvas.width,canvas.height,map.theme==='outdoors'?'#365949':roomPalette(map.theme).border)
+ ctx.drawImage(scene,viewport.x,viewport.y,W*viewport.scale,H*viewport.scale)
+ if(state&&!reduced.matches&&time-transitionAt<180){
+  ctx.fillStyle='rgba(22,32,41,'+(.55*(1-(time-transitionAt)/180))+')'
+  ctx.fillRect(0,0,canvas.width,canvas.height)
  }
 }
-function idle(){return state&&!state.paused&&!me().battle&&$('shade').hidden}
-function stop(){held='';route=[];target=null}
-function go(o,interact=true){
+function idle(){return state&&connected&&!state.paused&&!me().battle&&$('shade').hidden}
+function stop(){held='';route=[];target=null;journey=null}
+function go(o,interact=true,player=null){
  if(!o)return toast('That stop is no longer here.')
- if(!idle())return toast(state.paused?'The guide paused play.':'Finish your encounter first.')
+ if(!idle())return toast(state.paused?'The guide paused play.':me().battle?'Finish your encounter first.':'Waiting for the host.')
  stop()
- const path=findPath(me(),o,interact)
- if(!path)return toast('Pick an open tile on the trail.')
- route=path;target=interact?o.id:null
- if(!path.length&&target){target=null;visit(o)}
+ journey={o,interact,player}
+ planRoute()
+}
+function planRoute(){
+ const {o,interact,player}=journey
+ const point=player===null?o:state.players[player]
+ if(!point||(player!==null&&!point.online)){stop();return toast('That explorer is away.')}
+ const remote=point.map&&point.map!==map.id
+ const waypoint=remote?nextDoor(point.map):point
+ const path=waypoint&&findPath(me(),waypoint,remote||interact||player!==null)
+ if(!path){stop();return toast('Try an open tile on the path.')}
+ route=path
+ target=remote||interact?waypoint.id:null
+}
+async function useDoor(o,continuing=null){
+ const round=state.round
+ stop()
+ const result=await act({cmd:'door',id:o.id})
+ if(result&&continuing&&state.round===round&&me().map===o.to&&idle()){
+  journey=continuing
+  planRoute()
+ }
 }
 async function walk(t){
- if(!idle()||walking||t-lastStep<156||busy)return
- let p=me()
+ if(!idle()||walking||t-lastStep<156||t-transitionAt<200||busy)return
+ const p=me()
  if(held||route.length){
-  let r=held?null:route.shift(),dir=held||r.dir
-  let [dx,dy]=vectors[dir]
-  if(!free(p.x+dx,p.y+dy)||(r&&(r.x!==p.x+dx||r.y!==p.y+dy))){route=[];target=null;return}
+  const r=held?null:route.shift(),dir=held||r.dir
+  const [dx,dy]=vectors[dir]
+  if(!free(p.x+dx,p.y+dy)||(r&&(r.x!==p.x+dx||r.y!==p.y+dy))){stop();return}
   walking=true;lastStep=t
-  let res=await act({cmd:'move',dir,from:[p.x,p.y],round:state.round},true)
+  const res=await act({cmd:'move',dir},true)
   walking=false
-  if(!res){route=[];target=null}
+  if(!res)stop()
  }else if(target){
-  const o=byId(target);target=null
-  if(o&&dist(p,o)<=1)visit(o)
+  const o=byId(target),continuing=journey
+  if(continuing&&continuing.player!==null){
+   const other=state.players[continuing.player]
+   if(!other.online||nextDoor(other.map)?.id!==target||other.map===map.id){planRoute();return}
+  }
+  stop()
+  if(o&&dist(p,o)<=1){
+   if(o.kind==='door'){
+    const remote=continuing&&(continuing.player===null?continuing.o.map:state.players[continuing.player].map)!==map.id
+    await useDoor(o,remote?continuing:null)
+   }
+   else visit(o)
+  }
+ }else if(journey){
+  const other=state.players[journey.player]
+  if(other&&(dist(p,other)>1||!other.online))planRoute()
+  else stop()
  }
 }
 let prev=0
@@ -121,7 +203,7 @@ window.addEventListener('keydown',e=>{
  if(!state||e.ctrlKey||e.metaKey||e.altKey)return
  if(e.key==='Escape'){closeSheet();stop();return}
  if(!idle())return
- let dir=keys[e.key.toLowerCase()]
+ const dir=keys[e.key.toLowerCase()]
  if(dir){e.preventDefault();if(!e.repeat){lastStep=0;press(dir)}}
  else if(e.key===' '||e.key.toLowerCase()==='e'){if(document.activeElement?.tagName!=='BUTTON'||e.key!==' '){e.preventDefault();interact()}}
  else if(e.key.toLowerCase()==='m')openPanel('map')
@@ -133,12 +215,14 @@ $('pad').addEventListener('pointerdown',e=>{
  const btn=e.target.closest('[data-dir]')
  if(btn){e.preventDefault();btn.setPointerCapture(e.pointerId);lastStep=0;press(btn.dataset.dir)}
 })
-for(let type of ['pointerup','pointercancel','lostpointercapture'])$('pad').addEventListener(type,()=>held='')
+for(const type of ['pointerup','pointercancel','lostpointercapture'])$('pad').addEventListener(type,()=>held='')
 canvas.addEventListener('pointerdown',e=>{
  if(!idle())return
  const r=canvas.getBoundingClientRect()
- const x=Math.floor(((e.clientX-r.left)*canvas.width/r.width+camera.x)/tile)
- const y=Math.floor(((e.clientY-r.top)*canvas.height/r.height+camera.y)/tile)
- const o=active().find(v=>v.x===x&&v.y===y)
- if(o)go(o);else if(free(x,y))go({x,y},false);else toast('Try a clear patch of grass or a path.')
+ const px=((e.clientX-r.left)*canvas.width/r.width-viewport.x)/viewport.scale
+ const py=((e.clientY-r.top)*canvas.height/r.height-viewport.y)/viewport.scale
+ if(px<0||py<0||px>=scene.width||py>=scene.height){stop();return}
+ const x=Math.floor((px+camera.x)/tile),y=Math.floor((py+camera.y)/tile)
+ const o=active().find(v=>v.x===x&&v.y===y||v.anchor?.[0]===x&&v.anchor?.[1]===y)
+ if(o)go(o);else if(free(x,y))go({x,y},false);else toast('Try a clear floor tile or path.')
 })

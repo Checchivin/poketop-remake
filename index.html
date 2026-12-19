@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#184d46">
 <link rel="icon" href="mark.svg">
-<link rel="stylesheet" href="game.css">
+<link rel="stylesheet" href="game.css?v=0.2.0">
 <title>Poketop • Mossbank Valley</title>
 </head>
 <body>
@@ -30,7 +30,7 @@
 </section>
 <div id="game" hidden>
  <header id="bar">
-  <div class="brand"><img src="mark.svg" alt="">Poketop</div>
+  <div class="brand"><img src="mark.svg" alt=""><span>Poketop</span></div>
   <span id="region">Mossbank</span>
   <div class="grow"></div>
   <button id="invite" data-do="people"></button>
@@ -49,14 +49,16 @@
   <button id="action" data-do="interact" class="gold" hidden></button>
   <div id="pad"><button data-dir="N" aria-label="North">▲</button><button data-dir="W" aria-label="West">◀</button><button data-dir="S" aria-label="South">▼</button><button data-dir="E" aria-label="East">▶</button></div>
   <button id="group" data-do="group" hidden></button><button id="notice" data-do="message" hidden></button>
+  <div id="arrival" role="status" hidden></div>
   <div id="paused" hidden>Camp break · waiting for the guide</div>
  </section>
  <nav id="tools"></nav>
 </div>
 <section id="shade" hidden><article role="dialog" aria-modal="true" aria-labelledby="heading" class="panel" id="sheet"></article></section>
+<div id="song" role="status" hidden>♫ The Mossbank band is playing! <span id="songPulse" aria-hidden="true"></span></div>
 <div id="toast" role="status" hidden></div>
-<script src="art.js"></script>
-<script src="map.js"></script>
-<script src="game.js"></script>
+<script src="art.js?v=0.2.0"></script>
+<script src="map.js?v=0.2.0"></script>
+<script src="game.js?v=0.2.0"></script>
 </body>
 </html>

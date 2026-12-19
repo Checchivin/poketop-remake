@@ -14,28 +14,43 @@ try{
     $checks[]='PHP '.PHP_VERSION.' is responding.';
     require_once __DIR__.'/storage.php';
     $w=game_world();
-    if(count($w['objects'])<16) throw new RuntimeException('Copy the complete world.json file.');
-    $checks[]='Map and encounter data loaded.';
+    if(count($w['maps'])!==7) throw new RuntimeException('Copy the complete world.json file.');
+    $checks[]='Outdoor map and six cottages loaded.';
     $file=save_file();
-    $real=database($file);
-    $saved=read_table($real);
-    // Confirm write access, then discard the test table inside this transaction.
-    $real->exec('BEGIN IMMEDIATE');
-    try{
-        $real->exec('CREATE TABLE poketop_write_probe (n INTEGER)');
-        $real->exec('INSERT INTO poketop_write_probe VALUES (1)');
-    } finally { $real->exec('ROLLBACK'); }
-    $checks[]='SQLite save folder is writable. Saved players: '.count($saved['players']).'.';
+    $dir=dirname($file);
+    if(!is_dir($dir)){
+        while(!is_dir($dir) && dirname($dir)!==$dir) $dir=dirname($dir);
+    }
+    if(!is_writable($dir) || (file_exists($file) && !is_writable($file))){
+        throw new RuntimeException('Apache needs write access to the save folder and file. See the README.');
+    }
+    $checks[]='The configured save path has write access.';
     $db=database(':memory:');
     $login=['cmd'=>'login','create'=>true,'skin'=>0,'s'=>2,'pin'=>'0000'];
-    $a=play_request($db,$w,$login+['name'=>'Test A'],'');
-    $b=play_request($db,$w,$login+['name'=>'Test B','code'=>$a['state']['code']],'');
-    play_request($db,$w,['cmd'=>'move','from'=>[20,18],'dir'=>'E','round'=>1],$a['key']);
-    $mirror=play_request($db,$w,['cmd'=>'state'],$b['key'])['state'];
-    if($mirror['players'][0]['x']!==21 || $mirror['players'][1]['x']!==22 || isset($mirror['code'])){
-        throw new RuntimeException('The two-player check failed.');
+    $a=play_request($db,$login+['name'=>'Test A'],'');
+    $b=play_request($db,$login+['name'=>'Test B','code'=>$a['state']['code']],'');
+    $send=function(array $action) use($db,&$a): void {
+        $s=$a['state']; $p=$s['players'][0];
+        $a['state']=play_request($db,$action+['map'=>$p['map'],'loc'=>$p['loc'],
+            'round'=>$s['round'],'from'=>[$p['x'],$p['y']]],$a['key'])['state'];
+    };
+    foreach(str_split('WWWNN') as $dir){
+        $send(['cmd'=>'move','dir'=>$dir]);
+        usleep(80000);
     }
-    $checks[]='Two test players shared movement in a temporary game.';
+    $send(['cmd'=>'door','id'=>'enter_lodge']);
+    $send(['cmd'=>'move','dir'=>'S']);
+    $mirror=play_request($db,['cmd'=>'state'],$b['key'])['state'];
+    if($mirror['players'][0]['map']!=='lodge' || $mirror['players'][0]['y']!==7 ||
+       $mirror['players'][1]['map']!==$w['outdoors'] || $mirror['players'][1]['x']!==22 || isset($mirror['code'])){
+        throw new RuntimeException('The independent travel check failed.');
+    }
+    $send(['cmd'=>'door','id'=>'exit_lodge']);
+    $send(['cmd'=>'move','dir'=>'E']);
+    if($a['state']['players'][0]['map']!==$w['outdoors'] || $a['state']['players'][0]['x']!==18){
+        throw new RuntimeException('The return trip check failed.');
+    }
+    $checks[]='One test explorer entered Scout Lodge, walked inside and returned. The other stayed outside.';
 } catch(Throwable $e) {
     $error=$e->getMessage();
 }

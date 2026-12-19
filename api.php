@@ -7,10 +7,9 @@ require_once __DIR__.'/storage.php';
 
 try {
     $method=$_SERVER['REQUEST_METHOD'] ?? '';
-    $w=game_world();
     $db=database(save_file());
     if($method==='GET' && isset($_GET['world'])){
-        $reply=$w;
+        $reply=game_world();
         $reply['started']=count(read_table($db)['players'])>0;
     } else {
         need($method==='POST','Use the Poketop game page.',405);
@@ -19,7 +18,7 @@ try {
         need(is_string($raw) && strlen($raw)<=8192,'Invalid request size.',413);
         $a=json_decode($raw,true,32);
         need(is_array($a),'Invalid request.',400);
-        $reply=play_request($db,$w,$a,$_SERVER['HTTP_X_PLAYER'] ?? '');
+        $reply=play_request($db,$a,$_SERVER['HTTP_X_PLAYER'] ?? '');
         if(($reply['state']['me'] ?? -1)===0 && in_array($a['cmd'],['login','state'],true)){
             $reply['links']=invite_links();
         }
