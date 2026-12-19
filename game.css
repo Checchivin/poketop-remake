@@ -211,3 +211,36 @@ svg{width:22px;height:22px;flex-shrink:0}
  border-radius:2px 2px 12px 12px;animation:bellSail .9s linear both}
 @keyframes bellSail{from{left:9%}to{left:74%}}
 @media(prefers-reduced-motion:reduce){.ferryWake:after{animation:none}}
+
+.friendActions{display:flex;flex-wrap:wrap;gap:3px;margin-top:5px}
+.friendActions .minor{min-height:42px}
+#sheet.referenceSheet{width:min(100%,880px);max-height:calc(100vh - 36px);max-height:calc(100dvh - 36px);overflow:auto;overscroll-behavior:contain}
+.referenceSheet .close{position:sticky;float:right;top:0;right:0;z-index:1}
+.referenceSheet h2{margin-right:46px}
+.referenceSetting,.referenceFooter,.refInput{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.referenceSetting{justify-content:space-between;background:#f1ebd2;padding:8px 12px;border-radius:11px}
+.referenceSheet .minor{min-height:44px}
+.referenceColumns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:20px}
+.referenceColumns select{width:100%;font:inherit;background:#fffef8;color:var(--ink);border:2px solid var(--line);border-radius:10px;padding:8px;min-height:44px;margin-top:5px}
+.referenceFriend{display:flex;align-items:center;gap:10px;margin-top:10px;background:#eeecd7;padding:7px;border-radius:12px}
+#sheet .referenceFriend p{margin:4px 0}
+.refInput{flex-wrap:nowrap;align-items:stretch;margin-top:5px}
+.refInput input{margin:0;min-width:0}
+.refInput button{flex-shrink:0}
+.referenceTabs{display:grid;grid-template-columns:1fr 1fr;background:#ece8d0;border-radius:10px;gap:4px;padding:4px;margin:8px 0}
+.referenceTabs button{min-height:44px}
+.referenceTabs button[aria-pressed=true]{background:#fff9de;box-shadow:0 0 0 1px #9a8056}
+.referenceRecord{padding:10px;border:1px solid #d1c7a3;background:#fff9e8;border-radius:12px;margin:8px 0}
+.referenceRecord h4{margin:0 0 4px;color:#776341;font-size:14px}
+.referenceName{font-size:20px;text-transform:capitalize}
+.referenceName span{font-size:14px;color:#536a60}
+#sheet .referenceRecord p{margin:5px 0}
+.referenceRecord table{width:100%;border-collapse:collapse;text-align:left}
+.referenceRecord th,.referenceRecord td{padding:4px 8px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.referenceRecord th:first-child{width:4rem}
+.refSource{overflow-wrap:anywhere}
+.referenceFooter{border-top:1px solid var(--line);padding-top:8px;margin-top:14px;justify-content:space-between}
+@media(max-width:630px){
+ #sheet.referenceSheet{max-height:calc(100dvh - 20px)}
+ .referenceColumns{grid-template-columns:1fr;gap:4px}
+}

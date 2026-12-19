@@ -108,19 +108,57 @@ function lanternChanged(old){
  }
  if($('guideLanternHint'))$('guideLanternHint').textContent=lanternHint()
 }
+function friendDetails(i){
+ const c=world.catalog[i],p=me()
+ const known=p.team.includes(i),first=p.firstMeetings[c.key],stop=first?.stop&&anywhere(first.stop)
+ const habitat=c.discovery&&!state.discoveries[c.discovery]?'Across the water':c.habitat
+ const place=first&&world.maps[first.map]?mapName(first.map):'a previous stop'
+ let history='Already a friend'
+ if(first?.kind==='starter')history='Chose this friend at camp.'
+ if(first?.kind==='wild')history='Befriended at '+place+'.'
+ if(first?.kind==='gift')history=first.late?'Joined your team when you joined the table. This was a gift from '+(stop?.label||place)+'.':
+  'Party gift from '+(stop?.label||place)+'.'
+ return {known,name:known?species(i):'Unknown companion',type:known?world.species[i][1]:'',
+  habitat,fact:known?world.species[i][2]:c.hint,history,following:p.lead===i}
+}
 function fieldGuide(){
- const p=me()
- return '<div class="fieldGuide">'+world.catalog.map((c,i)=>{
-  const met=p.team.includes(i),first=p.firstMeetings[c.key],stop=first?.stop&&anywhere(first.stop)
-  const habitat=c.discovery&&!state.discoveries[c.discovery]?'Across the water':c.habitat
-  let history='Already a friend'
-  if(first?.kind==='starter')history='Chose this friend at camp.'
-  if(first?.kind==='wild')history='Befriended at '+mapName(first.map)+'.'
-  if(first?.kind==='gift')history=first.late?'Joined your team when you joined the table. This was a gift from '+(stop?.label||mapName(first.map))+'.':
-   'Party gift from '+(stop?.label||mapName(first.map))+'.'
-  return '<article class="friendCard'+(met?'':' unknown')+'">'+img(i,false,56)+'<div><h3>'+esc(met?species(i):'Unknown companion')+
-   '</h3><small>'+esc(habitat)+'</small>'+para(esc(met?world.species[i][2]:c.hint))+
-   (met?small(esc(history))+(p.lead===i?small('Walking with you'):b('lead:'+i,'Walk with '+esc(species(i)),'minor')):'')+
-   '</div></article>'
- }).join('')+'</div>'
+ return '<div class="fieldGuide">'+world.catalog.map((c,i)=>'<article class="friendCard" data-friend="'+esc(c.key)+'">'+
+  img(i,false,56)+'<div><h3 data-friend-name></h3><small data-friend-type></small><small data-habitat></small>'+
+  '<p data-friend-fact></p><small data-friend-history></small><div class="friendActions">'+
+  b('lead:'+i,'','minor')+b('readFriend:'+c.key,icon('sound')+' Read with me','minor')+
+  '</div></div></article>').join('')+'</div>'
+}
+function refreshFieldGuide(){
+ const cards=$('sheet').querySelectorAll('[data-friend]')
+ const voice=Boolean(reader())
+ const title='Friends · '+me().team.length+' / '+world.species.length
+ if($('heading').textContent!==title)$('heading').textContent=title
+ cards.forEach((card,i)=>{
+  const data=friendDetails(i),marker=JSON.stringify([data,voice])
+  if(card._last===marker)return
+  card._last=marker
+  card.classList.toggle('unknown',!data.known)
+  for(const [attr,value] of Object.entries({
+   'friend-name':data.name,'friend-type':data.type,'habitat':data.habitat,
+   'friend-fact':data.fact,'friend-history':data.known?data.history:''
+  })){
+   const el=card.querySelector('[data-'+attr+']')
+   if(el.textContent!==value)el.textContent=value
+   el.hidden=!value
+  }
+  const follow=card.querySelector('[data-do^="lead:"]')
+  const label=data.following?'Walking with you':'Walk with '+data.name
+  if(follow.textContent!==label)follow.textContent=label
+  follow.hidden=!data.known
+  follow.setAttribute('aria-pressed',String(data.following))
+  const read=card.querySelector('[data-do^="readFriend:"]')
+  read.hidden=!data.known||!voice
+  read.setAttribute('aria-label','Read with me · '+data.name)
+ })
+}
+function readFriend(key){
+ const index=world.catalog.findIndex(c=>c.key===key)
+ if(index<0||!me().team.includes(index))return
+ const {name,type,habitat,fact,history}=friendDetails(index)
+ speakLocal([name,type,fact,habitat,history].join('. '))
 }

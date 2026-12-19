@@ -22,12 +22,15 @@ function img(i,hero=false,n=48){
 // Only expose voices that the browser identifies as local to this device.
 function reader(){
  if(!window.speechSynthesis)return null
- return window.speechSynthesis.getVoices().find(v=>v.localService&&/^en[-_]/i.test(v.lang))
+ return window.speechSynthesis.getVoices().find(v=>v.localService&&/^en(?:[-_]|$)/i.test(v.lang))
 }
 function readAloud(){
- let voice=reader()
+ if(modal==='reference')return
+ speakLocal(Array.from($('sheet').querySelectorAll('h2,p')).map(e=>e.textContent).join('. '))
+}
+function speakLocal(text){
+ const voice=reader()
  if(!voice)return toast('Try reading this one together.')
- const text=Array.from($('sheet').querySelectorAll('h2,p')).map(e=>e.textContent).join('. ')
  const utterance=new SpeechSynthesisUtterance(text)
  utterance.voice=voice;utterance.rate=.82
  window.speechSynthesis.cancel();window.speechSynthesis.speak(utterance)
@@ -104,6 +107,7 @@ async function request(body){
  }finally{clearTimeout(timer)}
 }
 function exitGame(){
+ dismissReferenceShelf()
  key='';sessionStorage.removeItem(sessionName);location.reload()
 }
 function apply(data){
@@ -139,6 +143,16 @@ function apply(data){
  if(old.gmNote!==state.gmNote||Boolean(old.check)!==Boolean(state.check))resize()
  const discoveriesChanged=Object.keys(state.discoveries).some(k=>old.discoveries[k]!==state.discoveries[k])
  const lanternProgress=old.lantern.stage!==state.lantern.stage||discoveriesChanged
+ if(modal==='heart'||modal==='reference'){
+  const p=me()
+  const friendsChanged=discoveriesChanged||previous.lead!==p.lead||
+   JSON.stringify(previous.team)!==JSON.stringify(p.team)||
+   JSON.stringify(previous.firstMeetings)!==JSON.stringify(p.firstMeetings)
+  if(friendsChanged){
+   if(modal==='heart')refreshFieldGuide()
+   else renderReferenceShelf()
+  }
+ }
  if(modal==='map')renderAtlas()
  if(modal==='people'&&(rosterChanged||discoveriesChanged))refreshPeople()
  if(lanternProgress){
@@ -252,6 +266,8 @@ function hud(){
  $('action').textContent=focusId?(close.length>1?'Choose action':mapLabel(close[0])+'  ›'):''
 }
 function dialog(id,title,html,keepRoute=false){
+ if(modal==='reference'&&id!=='reference')dismissReferenceShelf()
+ $('sheet').classList.toggle('referenceSheet',id==='reference')
  if(!keepRoute)stop()
  modal=id;modalLocal=actor()
  if(window.speechSynthesis)window.speechSynthesis.cancel()
@@ -264,7 +280,14 @@ function closeSheet(){
  if(modal==='battle'&&state&&me().battle&&!state.paused){toast('Use “Leave” to end the encounter.');return}
  if(window.speechSynthesis)window.speechSynthesis.cancel()
  if(modal==='boarding')pendingBoard=null
+ const wasShelf=modal==='reference'
+ if(wasShelf)dismissReferenceShelf()
  modal='';$('shade').hidden=true
+ if(wasShelf){
+  $('sheet').classList.remove('referenceSheet')
+  Array.from(document.querySelectorAll('#tools [data-do="gm"], aside [data-do="gm"]'))
+   .find(button=>button.getClientRects().length)?.focus({preventScroll:true})
+ }
 }
 $('shade').addEventListener('click',e=>{if(e.target===$('shade'))closeSheet()})
 function interact(){
@@ -461,7 +484,10 @@ function openPanel(id){
    '<div id="peopleList"></div>'+row(b('close','Back to the valley','primary')))
   refreshPeople()
  }
- if(id==='heart')dialog(id,'Friends · '+p.team.length+' / '+world.species.length,fieldGuide())
+ if(id==='heart'){
+  dialog(id,'Friends',fieldGuide())
+  refreshFieldGuide()
+ }
  if(id==='bag'){
   dialog(id,'My bag',note(p.coins+' coins · '+p.berries+' berries · '+p.medals+' medals'+
    (state.music.stamp?' · Music stamp':'')+(state.lantern.stamp?' · Lanternfen stamp':''))+
@@ -484,7 +510,7 @@ function openPanel(id){
  }
  if(id==='gm'&&state.me===0){
   dialog(id,'Guide desk',note(q[1])+small('Guide tip · '+['Ask a player to read the clue aloud.','Let your child make up a rescue plan.','Tap twice. Let them complete the five beats.','Try sounding out the word “reed”.','Count out eight toys. Several answers work.','Ask what happens when the sun sets.','Ask each explorer for a favorite moment.','Make up your own encounter or replay the trail.'][state.step])+
-  row(b('pause',state.paused?'Resume':'Pause','gold'),b('gather','Gather at camp'))+
+  row(b('pause',state.paused?'Resume':'Pause','gold'),b('gather','Gather at camp'),b('referenceShelf','Reference shelf','minor'))+
   row(state.check?b('group','View group roll','primary'):b('groupSetup','Start a group roll','primary'))+
   '<h3>The Missing Beat</h3><p class="small" id="guideMusicHint">'+musicHint()+'</p>'+row(b('musicHint','Share this hint'))+
   '<h3>Lantern quest</h3><p class="small" id="guideLanternHint">'+lanternHint()+'</p>'+row(b('lanternHint','Share this clue'))+
@@ -504,8 +530,11 @@ function refreshPeople(){
 }
 async function action(raw){
  const [doit,v]=raw.split(':')
+ if(doit==='referenceShelf')return openReferenceShelf()
+ if(doit.startsWith('ref')&&modal==='reference')return referenceAction(doit,v)
  if(busy&&doit!=='close'&&doit!=='sound'&&!walking)return
  if(doit==='read')return readAloud()
+ if(doit==='readFriend'&&modal==='heart')return readFriend(v)
  if(doit==='close')return closeSheet()
  if(doit==='atlas')return showAtlas(v,atlasRegion)
  if(doit==='regionAtlas')return showAtlas('region',v)
@@ -587,7 +616,8 @@ async function action(raw){
  }
  if(doit==='logout')return act({cmd:'logout'})
  if(doit==='lead'){
-  if(await act({cmd:'partner',s:+v})){closeSheet();toast(species(+v)+' is following you!')}
+  if(me().lead===+v&&modal==='heart')return
+  if(await act({cmd:'partner',s:+v})){if(modal!=='heart')closeSheet();toast(species(+v)+' is following you!')}
   return
  }
  if(doit==='tap'||doit==='undo'){
@@ -630,6 +660,9 @@ async function action(raw){
 document.addEventListener('click',e=>{
  const btn=e.target.closest('[data-do]')
  if(btn&&state)action(btn.dataset.do)
+})
+window.speechSynthesis?.addEventListener('voiceschanged',()=>{
+ if(modal==='heart')refreshFieldGuide()
 })
 async function init(){
  try{

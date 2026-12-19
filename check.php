@@ -19,6 +19,8 @@ try{
         throw new RuntimeException('Copy the complete Mossbank and Lanternfen files.');
     }
     $checks[]='Ten maps, eight starts and paired exits loaded.';
+    $checks[]=function_exists('curl_init')?'PHP cURL is available for optional reference lookups.':
+        'PHP cURL is unavailable for optional reference lookups. The game and saved comparisons still work.';
     $file=save_file();
     $dir=dirname($file);
     if(!is_dir($dir)){

@@ -2,12 +2,12 @@
 declare(strict_types=1);
 if(PHP_SAPI!=='cli'){ http_response_code(404); exit; }
 if(count($argv)<3){
-    fwrite(STDERR,"Usage: php tests/browser.php LOCAL_URL TEMP_SAVE [SCREENSHOTS_DIR] [CHROME_DEBUG_PORT] [campaign-before|campaign-after]\n");
+    fwrite(STDERR,"Usage: php tests/browser.php LOCAL_URL TEMP_SAVE [SCREENSHOTS_DIR] [CHROME_DEBUG_PORT] [campaign-before|campaign-after|reference|reference-live]\n");
     exit(2);
 }
 $javascript=<<<'JS'
 import assert from 'node:assert/strict'
-import {mkdir,writeFile} from 'node:fs/promises'
+import {mkdir,writeFile,readFile,access} from 'node:fs/promises'
 
 const [base,expectedSave,output='docs/screenshots',port='18921',campaignMode]=process.argv.slice(2)
 assert.ok(base&&expectedSave,'Pass the local game URL and disposable save path.')
@@ -23,7 +23,10 @@ const infoBySession=new Map(),contexts=[]
 ws.onmessage=event=>{
  const m=JSON.parse(event.data)
  if(m.id){
-  const {resolve,reject}=pending.get(m.id)
+  const entry=pending.get(m.id)
+  if(!entry)return
+  const {resolve,reject,timer}=entry
+  clearTimeout(timer)
   pending.delete(m.id)
   if(m.error)reject(new Error(JSON.stringify(m.error)))
   else resolve(m.result)
@@ -58,20 +61,25 @@ ws.onmessage=event=>{
 function cdp(method,params={},sessionId){
  const id=++count
  return new Promise((resolve,reject)=>{
-  pending.set(id,{resolve,reject})
+  const timeout=new Error('Chrome command timed out: '+method)
+  const timer=setTimeout(()=>{pending.delete(id);reject(timeout)},12000)
+  pending.set(id,{resolve,reject,timer})
   ws.send(JSON.stringify({id,method,params,sessionId}))
  })
 }
 async function create(width,height,touch=false){
  const {browserContextId}=await cdp('Target.createBrowserContext')
  contexts.push(browserContextId)
- const {targetId}=await cdp('Target.createTarget',{url:'about:blank',browserContextId,width,height})
+ const {targetId}=await cdp('Target.createTarget',{url:'about:blank',browserContextId,newWindow:true,width,height})
  const {sessionId}=await cdp('Target.attachToTarget',{targetId,flatten:true})
  const send=(method,params)=>cdp(method,params,sessionId)
+ let touchMode=touch
  const info={offline:false}
  infoBySession.set(sessionId,info)
  await send('Runtime.enable');await send('Page.enable');await send('Log.enable');await send('Network.enable')
+ await send('Emulation.setFocusEmulationEnabled',{enabled:true})
  const resize=async(width,height,touch=false)=>{
+  touchMode=touch
   await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:touch})
   await send('Emulation.setTouchEmulationEnabled',{enabled:touch})
  }
@@ -87,9 +95,11 @@ async function create(width,height,touch=false){
    try{if(await evalIn(expr))return}catch(e){if(!String(e).includes('not defined'))throw e}
    await pause(95)
   }
-  throw new Error('Timed out: '+label+' '+JSON.stringify(await evalIn(`typeof state==='undefined'||!state?null:{map:map.id,me:me(),phase:state.music.stage,modal,route:route.length,journey,notice:$('toast').textContent}`)))
+  throw new Error('Timed out: '+label+' '+JSON.stringify(await evalIn(`typeof state==='undefined'||!state?null:{map:map.id,me:me(),phase:state.music.stage,visibility:document.visibilityState,modal,route:route.length,journey,notice:$('toast').textContent}`)))
  }
- async function pointer(x,y,isTouch=touch){
+ const focus=()=>send('Page.bringToFront')
+ async function pointer(x,y,isTouch=touchMode){
+  await focus()
   if(isTouch){
    await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]})
    await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
@@ -99,22 +109,23 @@ async function create(width,height,touch=false){
   }
  }
  async function click(selector){
-  const point=await evalIn(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e||!e.getClientRects().length)throw new Error('Button unavailable: '+${JSON.stringify(selector)});e.scrollIntoView({block:'nearest'});const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()`)
+  const point=await evalIn(`(()=>{const e=[...document.querySelectorAll(${JSON.stringify(selector)})].find(e=>e.getClientRects().length&&!e.disabled);if(!e)throw new Error('Button unavailable: '+${JSON.stringify(selector)});e.scrollIntoView({block:'nearest'});const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()`)
   await pointer(...point)
  }
  const button=action=>click(`[data-do="${action}"]`)
  const choose=action=>click(`#sheet [data-do="${action}"]`)
- async function key(key,type){await send('Input.dispatchKeyEvent',{type,key,windowsVirtualKeyCode:{ArrowRight:39,ArrowLeft:37,ArrowUp:38,ArrowDown:40,Escape:27,m:77}[key]})}
- async function reload(){await send('Page.reload',{ignoreCache:true});await pause(280);await wait('!!state')}
+ async function key(key,type){await focus();await send('Input.dispatchKeyEvent',{type,key,windowsVirtualKeyCode:{ArrowRight:39,ArrowLeft:37,ArrowUp:38,ArrowDown:40,Escape:27,Enter:13,Tab:9,m:77}[key]})}
+ async function reload(){await focus();await send('Page.reload',{ignoreCache:true});await pause(280);await wait('!!state')}
  async function capture(name){
   await wait("$('arrival').hidden")
   await pause(180)
   const shot=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false})
   await writeFile(output+'/'+name+'.png',Buffer.from(shot.data,'base64'))
  }
+ await focus()
  await send('Page.navigate',{url:base})
  await wait("!$('enter').disabled")
- return {send,resize,eval:evalIn,wait,click,button,choose,pointer,key,reload,capture,info}
+ return {send,resize,eval:evalIn,wait,click,button,choose,pointer,key,reload,capture,focus,info}
 }
 async function login(p,name,code){
  if(code){
@@ -164,6 +175,197 @@ async function playMossbank(p,crossFirst){
  assert.ok([3,4,8].every(k=>s.team.includes(k)))
  assert.equal(s.ticket,crossFirst)
 }
+const referenceLog=async()=>readFile(expectedSave+'.fixture-log','utf8').then(s=>s.trim().split('\n'),e=>{
+ if(e.code==='ENOENT')return []
+ throw e
+})
+async function referenceGuide(p){
+ await p.button('gm')
+ await p.choose('referenceShelf')
+ await p.wait("shelf?.loaded")
+}
+async function refNumber(p,value){
+ await p.eval(`$('refNumber').value=${JSON.stringify(String(value))};$('refNumber').dispatchEvent(new Event('input',{bubbles:true}))`)
+ await p.click('#refForm button')
+}
+async function sail(p,id,to){
+ await stopAt(p,id,'boarding')
+ await p.choose('boardFerry')
+ await p.wait(`map.id===${JSON.stringify(to)} && !crossing`)
+}
+async function referenceManage(guide){
+ const count=(await referenceLog()).length
+ await guide.click('#refNumber')
+ await guide.send('Input.insertText',{text:'1234'})
+ assert.equal(await guide.eval("$('refNumber').value"),'1234','Digit entry silently truncated a number.')
+ await guide.click('#refForm button')
+ await guide.wait("$('refNumber').getAttribute('aria-invalid')==='true'")
+ for(const key of ['bongo','sprig']){
+  await guide.eval(`$('refFriend').value=${JSON.stringify(key)};$('refFriend').dispatchEvent(new Event('change',{bubbles:true}))`)
+  assert.equal(await guide.eval('shelf.friend'),key)
+ }
+ assert.equal(await guide.eval('shelf.saved.sprig.name'),'river-notes')
+ await guide.choose('refRemove');await guide.choose('refCancel')
+ assert.equal(await guide.eval('shelf.saved.sprig.name'),'river-notes')
+ await guide.choose('refRemove');await guide.choose('refConfirm')
+ await guide.wait("!shelf.saved.sprig && !shelf.pending")
+ await refNumber(guide,9)
+ await guide.wait("shelf.preview?.record.name==='river-revision' && shelf.cached")
+ await guide.choose('refClear');await guide.choose('refConfirm')
+ await guide.wait("!shelf.preview && !shelf.online && !shelf.pending")
+ await refNumber(guide,9)
+ await guide.wait("$('refStatus').textContent.includes('No local preview')")
+ assert.equal((await referenceLog()).length,count)
+}
+async function referenceSession(){
+ const guide=await create(1366,900),child=await create(390,844,true)
+ await login(guide,'Rowan')
+ await guide.wait("modal==='people'")
+ const code=await guide.eval('state.code')
+ await close(guide)
+ await child.send('Page.reload',{ignoreCache:true})
+ await child.wait("world?.started && !$('enter').disabled")
+ await login(child,'Wren',code)
+ const childKey=await child.eval('key'),guideKey=await guide.eval('key')
+ const endpoint=base+'references.php'
+ const ref=async(key,action)=>fetch(endpoint,{method:'POST',
+  headers:{'Content-Type':'application/json','X-Player':key},body:JSON.stringify(action)})
+ assert.equal((await ref('',{cmd:'status'})).status,401)
+ assert.equal((await ref(childKey,{cmd:'status'})).status,403)
+ await child.eval('speechSynthesis.getVoices=()=>[]')
+ await child.button('heart')
+ await child.wait("$('heading').textContent.includes('1 / 10')")
+ assert.equal(await child.eval("document.querySelector('[data-friend=wick] [data-habitat]').textContent"),'Across the water')
+ assert.ok(await child.eval("[...document.querySelectorAll('[data-do^=readFriend]')].every(b=>b.hidden)"))
+ await assert.rejects(access(expectedSave+'.references.sqlite3'),{code:'ENOENT'})
+ await child.eval(`window.friendProbe=$('sheet').querySelector('[data-do="lead:1"]');friendProbe.focus();
+ $('shade').scrollTop=83;window.friendScroll=$('shade').scrollTop;window.friendHeading=$('heading')`)
+ for(let step=0;step<3;step++){
+  const id=await guide.eval('goal()')
+  await guide.button('book');await guide.choose('go:'+id)
+  await guide.wait("modal==='quest'")
+  if(step===2)for(let i=0;i<3;i++)await guide.choose('tap')
+  await guide.choose(['quest:yes','quest:Sing','ring'][step])
+  await guide.wait(`state.step===${step+1} && $('shade').hidden`)
+ }
+ await child.wait("$('heading').textContent.includes('2 / 10')")
+ await child.wait("document.querySelector('[data-friend=bongo]').textContent.includes('Party gift from Red log')")
+ assert.equal(await child.eval("$('heading')===friendHeading && document.activeElement===friendProbe && $('shade').scrollTop===friendScroll"),true)
+ await sail(guide,'bell_ferry','reedcross')
+ await child.wait("document.querySelector('[data-friend=wick] [data-habitat]').textContent==='Firefly Boardwalk'")
+ assert.equal(await child.eval("$('heading')===friendHeading && document.activeElement===friendProbe && $('shade').scrollTop===friendScroll"),true)
+ await child.eval("reader=()=>({localService:true});speakLocal=text=>{window.selectedReading=text};refreshFieldGuide()")
+ await child.choose('readFriend:cinder')
+ assert.match(await child.eval('selectedReading'),/^Cinder\. Fire\./)
+ assert.doesNotMatch(await child.eval('selectedReading'),/Bongo|PokéAPI/)
+ await close(child)
+ await sail(child,'bell_ferry','reedcross')
+ await stopAt(child,'net_sign','lantern')
+ await child.choose('lantern:read');await child.wait('state.lantern.stage===2');await close(child)
+ await child.button('map');await child.choose('atlas:region');await child.choose('toMap:boardwalk')
+ await child.wait("map.id==='boardwalk' && !journey")
+ await child.eval("go({map:'boardwalk',x:24,y:16},false)")
+ await child.wait("!journey && me().x===24 && me().y===16")
+ const guard=await ref(guideKey,{cmd:'status'})
+ assert.equal(guard.headers.get('X-Poketop-Test-Fixture'),'reference-v1','Use the isolated fixture host before enabling access.')
+ assert.equal((await guard.json()).online,false)
+ await referenceGuide(guide)
+ await guide.choose('refToggle')
+ await guide.wait("shelf.online && !shelf.pending")
+ assert.deepEqual(await referenceLog(),[])
+ await guide.click('#refNumber')
+ await guide.send('Input.insertText',{text:'9'})
+ await guide.click('#refForm button')
+ await guide.wait("shelf.pending?.cmd==='lookup'")
+ await child.button('interact')
+ if(await child.eval("modal==='here'"))await child.choose('visit:enter_lamphut')
+ await child.wait("map.id==='lamphut'")
+ await stopAt(child,'lamps','lantern')
+ for(const i of [2,3,4])await child.choose('lamp:'+i)
+ await child.choose('checkLamps')
+ await child.wait('state.lantern.stage===3')
+ assert.equal(await guide.eval("shelf.pending?.cmd"),'lookup')
+ await guide.wait("state.lantern.stage===3 && shelf.preview?.record.name==='river-notes'")
+ assert.deepEqual(await referenceLog(),['https://pokeapi.co/api/v2/pokemon/9/'])
+ assert.match(await guide.eval("$('refPreview').textContent"),/3glint10glint12ripple/)
+ // Compare versions and ask the parent-only arithmetic question while the child's sheet stays independent.
+ await guide.choose('refGroup:yellow')
+ assert.match(await guide.eval("$('refPreview').textContent"),/0hum8ripple/)
+ await guide.choose('refQuestion');await guide.choose('refAnswer')
+ assert.match(await guide.eval("$('refQuestion').textContent"),/2 friends out of 10.*8 friends are still hiding/)
+ await guide.capture('reference-comparison')
+ await guide.choose('refSave')
+ assert.match(await guide.eval("$('refConfirm').textContent"),/#9 river-notes.*Sprig/)
+ await guide.choose('refConfirm')
+ await guide.wait("shelf.saved.sprig?.name==='river-notes'")
+ assert.equal((await referenceLog()).length,1)
+ await guide.choose('refRefresh:9')
+ await guide.wait("shelf.preview?.record.name==='river-revision'")
+ assert.equal(await guide.eval('shelf.saved.sprig.name'),'river-notes')
+ await guide.choose('refSave');await guide.choose('refCancel')
+ assert.equal(await guide.eval('shelf.saved.sprig.name'),'river-notes')
+ await refNumber(guide,10)
+ await guide.wait("shelf.preview?.record.id===10")
+ await guide.resize(320,700,true)
+ assert.equal(await guide.eval("$('sheet').scrollWidth<=$('sheet').clientWidth+1"),true)
+ await guide.choose('refToggle')
+ await guide.wait("!shelf.online && !shelf.pending")
+ await guide.choose('refBack')
+ await guide.wait("modal==='gm' && document.activeElement.dataset.do==='referenceShelf'")
+ await close(guide)
+ await guide.button('profile');await guide.choose('logout')
+ await guide.wait("!$('welcome').hidden && !$('enter').disabled")
+ await login(guide,'Rowan')
+ await referenceGuide(guide)
+ assert.equal(await guide.eval("shelf.saved.sprig.name"),'river-notes')
+ assert.equal(await guide.eval("shelf.online"),false)
+ assert.equal((await referenceLog()).length,3)
+ await guide.resize(820,1020,true)
+ await guide.capture('reference-offline')
+ const publicWorld=await fetch(base+'api.php?world=1').then(r=>r.json())
+ assert.equal(publicWorld.species.length,10)
+ for(const publicData of [publicWorld,await guide.eval('state'),await child.eval('state')]){
+  assert.doesNotMatch(JSON.stringify(publicData),/river-notes|river-revision|pokeapi\.co/)
+ }
+ assert.ok(await child.eval("!state.players[0].firstMeetings && !!me().firstMeetings.bongo"))
+ await child.choose('lantern:nest')
+ await child.wait('state.lantern.stamp');await close(child)
+ await mapTo(child,'exit_lamphut','boardwalk')
+ await stopAt(child,'wick','wild')
+ await child.choose('start:wick')
+ await child.wait("modal==='battle'")
+ while(await child.eval('!!me().battle')){
+  const move=await child.eval('me().battle.hp-me().battle.damage')
+  const token=await child.eval('me().battle.token')
+  await child.choose('hit:'+move)
+  await child.wait(`!me().battle||me().battle.token!==${JSON.stringify(token)}`)
+ }
+ await child.wait("modal==='reward'");await close(child);await child.button('heart')
+ await child.choose('lead:9')
+ await child.wait("modal==='heart' && me().lead===9")
+ assert.ok(await child.eval("document.querySelector('[data-friend=wick]').textContent.includes('Befriended at Firefly Boardwalk')"))
+ await child.capture('child-friends')
+ await close(child)
+ await child.button('bag');await child.choose('go:shop')
+ await child.wait("modal==='boarding' && map.id==='reedcross'")
+ await child.choose('boardFerry')
+ await child.wait("map.id==='pantry' && modal==='shop'")
+ assert.equal((await referenceLog()).length,3)
+ assert.equal(await child.eval("!!document.querySelector('[data-do=referenceShelf]')"),false)
+ await referenceManage(guide)
+}
+async function referenceLive(){
+ const p=await create(1366,900)
+ await login(p,'Live verifier')
+ await p.wait("modal==='people'");await close(p)
+ await referenceGuide(p)
+ assert.ok(await p.eval('shelf.available && !shelf.online'))
+ await p.choose('refToggle');await p.wait('shelf.online && !shelf.pending')
+ await refNumber(p,9);await p.wait('!shelf.pending')
+ const outcome=await p.eval("shelf.preview?{name:shelf.preview.record.name,source:shelf.preview.record.source,groups:Object.keys(shelf.preview.record.groups)}:{error:shelf.status}")
+ await p.choose('refToggle');await p.wait('!shelf.online && !shelf.pending')
+ console.log('LIVE deliberate lookup outcome',JSON.stringify(outcome))
+}
 await mkdir(output,{recursive:true})
 try{
  const diagnostic=await fetch(base+'check.php').then(r=>r.text())
@@ -174,7 +376,16 @@ try{
  assert.equal((await fetch(base+'tests/browser.php')).status,404)
  assert.equal((await fetch(base+'tests/lantern-cases.php')).status,404)
  assert.equal((await fetch(base+'tests/regression.php')).status,404)
- if(campaignMode){
+ if(campaignMode==='reference'||campaignMode==='reference-live'){
+  assert.equal((await fetch(base+'tests/reference-fixtures.php')).status,404)
+  assert.equal((await fetch(base+'tests/reference-browser-fixture.php')).status,404)
+  assert.equal((await fetch(base+'tests/references.php')).status,404)
+  if(campaignMode==='reference'){
+   await referenceSession()
+   assert.deepEqual(issues,[])
+   console.log('PASS private reference shelf and live Friends updates, overlapped hut puzzle, offline sign-in, Wick and ferry return')
+  }else await referenceLive()
+ }else if(campaignMode){
   assert.ok(['campaign-before','campaign-after'].includes(campaignMode))
   const test=await create(1366,900)
   await login(test,'Mae Tester')
