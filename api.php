@@ -7,11 +7,12 @@ require_once __DIR__.'/storage.php';
 
 try {
     $method=$_SERVER['REQUEST_METHOD'] ?? '';
-    $db=database(save_file());
     if($method==='GET' && isset($_GET['world'])){
         $reply=game_world();
+        $db=database(save_file());
         $reply['started']=count(read_table($db)['players'])>0;
     } else {
+        $db=database(save_file());
         need($method==='POST','Use the Poketop game page.',405);
         need(strtolower(trim(explode(';',$_SERVER['CONTENT_TYPE'] ?? '')[0]))==='application/json','JSON required.',415);
         $raw=file_get_contents('php://input',false,null,0,8193);

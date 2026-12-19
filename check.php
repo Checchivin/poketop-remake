@@ -15,7 +15,8 @@ try{
     require_once __DIR__.'/storage.php';
     $w=game_world();
     $maps=['mossbank','lodge','music','pantry','boats','library','workshop','reedcross','boardwalk','lamphut','foxglove','ferntrail','driftgrove'];
-    if(count($w['maps'])!==count($maps) || array_diff($maps,array_keys($w['maps'])) || count($w['spawns'])!==8){
+    if(count($w['maps'])!==count($maps) || array_diff($maps,array_keys($w['maps'])) || count($w['spawns'])!==8 ||
+        count($w['regions'])!==3 || count($w['species'])!==11){
         throw new RuntimeException('Copy the complete Bellwater world files.');
     }
     $checks[]='Thirteen maps, eight starts and paired exits loaded.';

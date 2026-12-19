@@ -62,7 +62,7 @@ function fetch_pokeapi(string $url): string {
         curl_setopt_array($request,[
             CURLOPT_HTTPGET=>true,
             CURLOPT_HTTPHEADER=>['Accept: application/json'],
-            CURLOPT_USERAGENT=>'Poketop-Reference/0.4.0',
+            CURLOPT_USERAGENT=>'Poketop-Reference/0.4.1',
             CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS,
             CURLOPT_FOLLOWLOCATION=>false,
             CURLOPT_SSL_VERIFYPEER=>true,

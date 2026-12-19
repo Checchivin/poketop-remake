@@ -71,7 +71,17 @@ try {
     fclose($pipes[1]);fclose($pipes[2]);
     require_tiled(proc_close($process)===1 && str_contains($error,'Terrain first') &&
         file_get_contents($out)===$shipped,'A malformed map replaced the previous generated file.');
+    $process=proc_open([PHP_BINARY,$root.'/tiled/convert.php','--write',$source,$out],[1=>['pipe','w'],2=>['pipe','w']],$pipes);
+    require_tiled(is_resource($process),'Cannot start the converter.');
+    stream_get_contents($pipes[1]);
+    $error=stream_get_contents($pipes[2]);
+    fclose($pipes[1]);fclose($pipes[2]);
+    clearstatcache(true,$out);
+    require_tiled(proc_close($process)===0 && file_get_contents($out)===$shipped,'A valid export failed. '.$error);
+    if(PHP_OS_FAMILY!=='Windows'){
+        require_tiled((fileperms($out)&0777)===0644,'The generated layout must be readable by Apache.');
+    }
 } finally {
     unlink($in);unlink($out);rmdir($dir);
 }
-echo "PASS deterministic Tiled export, firstgid, empty cells, moved anchor, malformed input and protected output\n";
+echo "PASS deterministic Tiled export, firstgid, empty cells, moved anchor, malformed input and Apache-readable output\n";

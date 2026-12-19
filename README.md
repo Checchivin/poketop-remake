@@ -1,4 +1,4 @@
-# Poketop 0.4.0 · The Village That Walked Away
+# Poketop 0.4.1 · The Village That Walked Away
 
 Follow Foxglove Lane west from Mossbank in **Bellwater · The Roads That Forgot Their Names**. Help Pella find her walking house, befriend Thimble, and decide how the village travels. The road and the Bell Ferry are free from the first visit. All play works over your home network without internet access.
 
@@ -10,6 +10,25 @@ Follow Foxglove Lane west from Mossbank in **Bellwater · The Roads That Forgot 
 4. On the first visit, create the guide with a name and four-digit PIN. Choose **Players** for the table code and local address. On each other device on the same Wi-Fi, open the host computer’s LAN address with the same port and folder, choose **New player**, and enter the code. Allow Apache through the host firewall on the home network if needed. To return, use **Sign in** with the saved name and PIN. The table has eight slots including the guide.
 
 Use the arrows, WASD, the touch pad or tap a floor tile to move. Tap a doorway, use the nearby gold button, or press **E** to enter or leave. **Map** opens Here, Region and World views. **Journal**, **Players → Find**, and **Bag → Visit pantry** can guide an explorer between maps. The Bell Ferry asks for **Board** or **Stay here**. Roads that cross a region boundary ask for **Cross** or **Stay here**, including on an automatic route. Press **Esc** or start walking in another direction to cancel a route. A refresh resumes at the last confirmed tile. The speaker button remembers its setting on each browser. Dialogs offer **Read with me** when the device has a local English voice.
+
+### If the valley does not load
+
+On the host computer, open `check.php` under the game's localhost URL, keeping the same folder and port. For example, `http://localhost/github/poketop-remake/check.php` checks the copy under `htdocs/github/poketop-remake`. Confirm that the folder Apache serves contains `index.html`, `storage.php` and the complete release. A second copy or an extra folder from a ZIP can make the URL point to a different release.
+
+The runtime world files sit alongside `storage.php` in this layout.
+
+```text
+poketop-remake/
+├── world.json
+├── lanternfen.json
+├── briarwood.json
+└── tiled/
+    └── fernbell.generated.json
+```
+
+Use the filename in the setup message. Restore a missing or damaged file from the matching release and keep the `tiled` folder intact. For a read error, check that Apache can read that file and traverse its parent folders. On the reported Mac, `tiled/fernbell.generated.json` was owner-only. `chmod 644 tiled/fernbell.generated.json` from the game folder gave Apache read access without changing the file contents. XAMPP’s `xamppfiles/logs/php_error_log` or `xamppfiles/logs/error_log` can show the operating system’s reason.
+
+The setup page uses an in-memory game. Once it says **Ready to play**, select **Try again** on the game page or refresh. The generated Fernbell file is included with the release. Authors who edit `tiled/fernbell.tmj` can run `php tiled/convert.php --write` and `php tiled/convert.php --check` from the game folder. The converter gives its published file read permissions for Apache. Release 0.4.1 uses the existing schema 4 save and reference shelf.
 
 ## Save location, backup and rollback
 
@@ -24,7 +43,7 @@ Open **Guide desk → Reference shelf**. Online lookups start off for each save.
 
 **Save comparison** asks you to confirm the preview and Bellwater friend. A saved copy retains its own retrieval time and levels even when you refresh the preview. **Try a question** uses your own Bellwater collection and reveals the answer when asked. The shelf belongs to the guide and stays separate from the game’s Friends cards, journal and rewards.
 
-An online lookup sends an HTTPS GET from the XAMPP host to `https://pokeapi.co/api/v2/pokemon/<number>/`. PokéAPI receives the selected number in the path and standard connection metadata such as the host’s public IP. The host sends `Accept: application/json` and `User-Agent: Poketop-Reference/0.4.0`. cURL adds the usual host and encoding headers. Explorer names, PINs, session keys, table codes, Bellwater friend keys, and typed input outside an explicit lookup stay local. The shelf stores the returned name and number, source URL, API version 2, local format version 1, UTC retrieval time, and the two sets of reported level-up moves. Its local cache follows the fair-use guidance, and its two tables use each move’s own version detail. [PokéAPI fair-use policy](https://pokeapi.co/v2#fair-use-policy) · [Pokémon resource](https://pokeapi.co/v2#pokemon) · [Move version fields](https://pokeapi.co/v2#pokemonmoveversion-type)
+An online lookup sends an HTTPS GET from the XAMPP host to `https://pokeapi.co/api/v2/pokemon/<number>/`. PokéAPI receives the selected number in the path and standard connection metadata such as the host’s public IP. The host sends `Accept: application/json` and `User-Agent: Poketop-Reference/0.4.1`. cURL adds the usual host and encoding headers. Explorer names, PINs, session keys, table codes, Bellwater friend keys, and typed input outside an explicit lookup stay local. The shelf stores the returned name and number, source URL, API version 2, local format version 1, UTC retrieval time, and the two sets of reported level-up moves. Its local cache follows the fair-use guidance, and its two tables use each move’s own version detail. [PokéAPI fair-use policy](https://pokeapi.co/v2#fair-use-policy) · [Pokémon resource](https://pokeapi.co/v2#pokemon) · [Move version fields](https://pokeapi.co/v2#pokemonmoveversion-type)
 
 ### Optional PHP cURL and local storage
 
@@ -73,12 +92,15 @@ Run these checks from the checkout root on Mac.
 /Applications/XAMPP/xamppfiles/bin/php tests/references.php
 /Applications/XAMPP/xamppfiles/bin/php tiled/convert.php --check
 /Applications/XAMPP/xamppfiles/bin/php tests/tiled.php
+/Applications/XAMPP/xamppfiles/bin/php tests/world-loading.php
 (for file in *.php tests/*.php tiled/*.php; do /Applications/XAMPP/xamppfiles/bin/php -l "$file" || exit; done)
 (for file in *.js; do node --check "$file" || exit; done)
 git diff --check
 ```
 
 Use `php` in place of XAMPP’s absolute PHP path on platforms where the configured PHP is already on the command line. The suite covers all thirteen maps, all eight starts, the six shortcut and bridge states, the original campaign and music quest, both lantern and Briarwood endings, first meetings, friendship turns, independent travel, and old saves reopened after migration. Its races use two PHP processes and one disposable SQLite database. PHP test entry points return 404 over HTTP.
+
+The world-loading test copies its runtime files to a temporary folder and gives each request a fresh PHP process. It checks missing, unreadable, malformed and wrong-shaped files, clean errors, and recovery without changing or creating a save on failure.
 
 ### Browser regression and screenshots
 
@@ -91,6 +113,14 @@ test_profile=$(mktemp -d)
 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless \
   --remote-debugging-port=18921 --remote-debugging-address=127.0.0.1 \
   --user-data-dir="$test_profile" --no-first-run --disable-background-networking about:blank
+```
+
+For the short startup scenario, use the extra `startup` mode. It injects one failed world response into a disposable browser session, tries again, and then checks two separate players on the road through Foxglove and Fernbell Trail. This example serves the checkout under `/github/poketop-remake/` on the isolated host with `POKETOP_SAVE` set to the disposable path below.
+
+```sh
+/Applications/XAMPP/xamppfiles/bin/php tests/browser.php \
+  'http://127.0.0.1:18920/github/poketop-remake/' \
+  /private/tmp/poketop-release-041/startup.sqlite3 /private/tmp/poketop-release-041/captures 18921 startup
 ```
 
 Run the browser test with the local folder URL and disposable save configured on your host.
@@ -182,6 +212,10 @@ The scenario uses separate browser sessions, the Seed Library clue, regional con
 | Thimble’s first turn | [Falling-seeds intent](docs/screenshots/briarwood/thimble-intent.png) |
 | The new way home | [Restored arch](docs/screenshots/briarwood/restored-arch.png) |
 | All three regions | [Bellwater atlas](docs/screenshots/briarwood/three-region-atlas.png) |
+
+### Verified for 0.4.1
+
+The host's `http://localhost/github/poketop-remake/check.php` reproduced the Fernbell read error and reached **Ready to play** after the targeted permission repair. The PHP, Tiled, and startup fixture tests passed. On a separate XAMPP instance with disposable saves, the `startup`, `briarwood`, `reference`, `campaign-before`, `campaign-after`, and default Chrome modes passed. An unreadable layout returned a 503 before SQLite opened a save, and retry after restoring access reopened an existing disposable table byte for byte. The reference modes used local fixtures.
 
 ### Verified for 0.4.0
 

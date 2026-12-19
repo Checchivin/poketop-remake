@@ -2,7 +2,7 @@
 declare(strict_types=1);
 if(PHP_SAPI!=='cli'){ http_response_code(404); exit; }
 if(count($argv)<3){
-    fwrite(STDERR,"Usage: php tests/browser.php LOCAL_URL TEMP_SAVE [SCREENSHOTS_DIR] [CHROME_DEBUG_PORT] [campaign-before|campaign-after|reference|reference-live|briarwood]\n");
+    fwrite(STDERR,"Usage: php tests/browser.php LOCAL_URL TEMP_SAVE [SCREENSHOTS_DIR] [CHROME_DEBUG_PORT] [campaign-before|campaign-after|reference|reference-live|briarwood|startup]\n");
     exit(2);
 }
 $javascript=<<<'JS'
@@ -68,7 +68,7 @@ function cdp(method,params={},sessionId){
   ws.send(JSON.stringify({id,method,params,sessionId}))
  })
 }
-async function create(width,height,touch=false){
+async function create(width,height,touch=false,worldError=''){
  const {browserContextId}=await cdp('Target.createBrowserContext')
  contexts.push(browserContextId)
  const {targetId}=await cdp('Target.createTarget',{url:'about:blank',browserContextId,newWindow:true,width,height})
@@ -79,6 +79,13 @@ async function create(width,height,touch=false){
  infoBySession.set(sessionId,info)
  await send('Runtime.enable');await send('Page.enable');await send('Log.enable');await send('Network.enable')
  await send('Emulation.setFocusEmulationEnabled',{enabled:true})
+ if(worldError)await send('Page.addScriptToEvaluateOnNewDocument',{source:`
+  const realFetch=window.fetch;
+  window.fetch=(url,options)=>{
+   if(url!=='./api.php?world=1')return realFetch(url,options);
+   window.fetch=realFetch;
+   return Promise.resolve(new Response(JSON.stringify({error:${JSON.stringify(worldError)}}),{status:503}));
+  };`})
  const resize=async(width,height,touch=false)=>{
   touchMode=touch
   await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:touch})
@@ -125,7 +132,7 @@ async function create(width,height,touch=false){
  }
  await focus()
  await send('Page.navigate',{url:base})
- await wait("!$('enter').disabled")
+ await wait(worldError?"!$('startupHelp').hidden":"!$('enter').disabled")
  return {send,resize,eval:evalIn,wait,click,button,choose,pointer,key,reload,capture,focus,info}
 }
 async function login(p,name,code){
@@ -506,6 +513,41 @@ async function playBriarwood(){
  await child.choose('crossRoad')
  await child.wait("map.id==='pantry' && modal==='shop'")
 }
+async function startupRecovery(){
+ const failure='Cannot read tiled/fernbell.generated.json. Restore the release file <here>.'
+ const parent=await create(1366,900,false,failure)
+ assert.equal(await parent.eval("$('error').textContent"),failure)
+ assert.equal(await parent.eval("$('error').childElementCount"),0)
+ assert.equal(await parent.eval("$('startupHelp').querySelector('a').getAttribute('href')"),'./check.php')
+ assert.equal(await parent.eval("$('enter').disabled"),true)
+ assert.equal(await parent.eval(`(()=>{
+  const fetch=window.fetch
+  let posts=0
+  window.fetch=(url,options)=>{if(options?.method==='POST')posts++;return fetch(url,options)}
+  $('entry').dispatchEvent(new Event('submit',{cancelable:true}))
+  window.fetch=fetch
+  return posts
+ })()`),0)
+ await parent.click('#startupRetry')
+ await parent.wait("$('startupHelp').hidden && !$('enter').disabled && !$('error').textContent")
+ await login(parent,'Rowan');await parent.wait("modal==='people'")
+ const code=await parent.eval('state.code');await close(parent)
+ const child=await create(390,844,true)
+ await login(child,'Wren',code)
+ await mapTo(parent,'enter_lodge','lodge')
+ const parentPlace=await parent.eval('[me().map,me().x,me().y]')
+ await crossRoad(child,'foxglove_lane','foxglove')
+ await mapTo(child,'fernbell_lane','ferntrail')
+ await stopAt(child,'bell_flower','briarwood');await close(child)
+ const trailPlace=await child.eval('[me().map,me().x,me().y]')
+ await child.reload()
+ assert.deepEqual(await child.eval('[me().map,me().x,me().y]'),trailPlace)
+ await parent.wait("state.players[1]?.map==='ferntrail'")
+ assert.deepEqual(await parent.eval('[me().map,me().x,me().y]'),parentPlace)
+ await mapTo(child,'fernbell_return','foxglove')
+ await crossRoad(child,'foxglove_return','mossbank')
+ await parent.wait("state.players[1]?.map==='mossbank'")
+}
 async function referenceLive(){
  const p=await create(1366,900)
  await login(p,'Live verifier')
@@ -528,6 +570,7 @@ try{
  assert.equal((await fetch(base+'tests/browser.php')).status,404)
  assert.equal((await fetch(base+'tests/lantern-cases.php')).status,404)
  assert.equal((await fetch(base+'tests/regression.php')).status,404)
+ assert.equal((await fetch(base+'tests/world-loading.php')).status,404)
  assert.equal((await fetch(base+'tiled/convert.php')).status,404)
  if(campaignMode==='reference'||campaignMode==='reference-live'){
   assert.equal((await fetch(base+'tests/reference-fixtures.php')).status,404)
@@ -542,6 +585,10 @@ try{
   await playBriarwood()
   assert.deepEqual(issues,[])
   console.log('PASS split Briarwood story, road and ferry consent, delayed reply, moving Find, personal turns, offline Thimble reference, live atlas and pantry route')
+ }else if(campaignMode==='startup'){
+  await startupRecovery()
+  assert.deepEqual(issues,[])
+  console.log('PASS startup error shown once as plain text, retry, two independent sessions, Foxglove and Fernbell travel, refresh and return')
  }else if(campaignMode){
   assert.ok(['campaign-before','campaign-after'].includes(campaignMode))
   const test=await create(1366,900)

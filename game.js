@@ -222,6 +222,7 @@ async function act(a,quiet=false){
 }
 $('entry').addEventListener('submit',async e=>{
  e.preventDefault()
+ if($('enter').disabled)return
  $('enter').disabled=true
  try{
   const data=await request({cmd:'login',name:$('player').value,pin:$('pin').value,skin,s:pet,code:$('code').value,create:newPlayer})
@@ -701,15 +702,30 @@ window.speechSynthesis?.addEventListener('voiceschanged',()=>{
  if(modal==='heart')refreshFieldGuide()
 })
 async function init(){
+ $('startupHelp').hidden=true
+ $('error').textContent=''
+ $('first').textContent='Starting the trail…'
  try{
-  const firstResponse=await fetch('./api.php?world=1',{cache:'no-store'})
-  world=await firstResponse.json()
-  if(!firstResponse.ok||!world.maps)throw new Error(world.error||'Missing map data.')
+  const response=await fetch('./api.php?world=1',{cache:'no-store'}).catch(()=>null)
+  const data=await response?.json().catch(()=>null)
+  if(!response?.ok||!data?.maps){
+   $('first').textContent='Could not load the valley'
+   $('error').textContent=typeof data?.error==='string'?data.error:'Open the game through XAMPP and try again.'
+   $('startupHelp').hidden=false
+   return
+  }
+  world=data
   reader();selectMap(world.outdoors);options();mode(!world.started);$('enter').disabled=false
   requestAnimationFrame(frame)
   if(key)await poll()
   let polling=false
   setInterval(async()=>{if(polling)return;polling=true;try{await poll()}finally{polling=false}},180)
- }catch(e){$('error').textContent='Could not load the valley. Open the game through XAMPP and try check.php. '+e.message;console.error(e)}
+ }catch(e){
+  $('first').textContent='Could not load the valley'
+  $('error').textContent='The game could not start. Check the host setup.'
+  $('startupHelp').hidden=false
+  console.error(e)
+ }
 }
+$('startupRetry').addEventListener('click',init)
 init()

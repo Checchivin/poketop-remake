@@ -94,8 +94,10 @@ try{
         $temp=tempnam(dirname($output),'fernbell-');
         require_tiled($temp!==false,'Cannot create a temporary file beside the generated map.');
         try{
-            require_tiled(file_put_contents($temp,$data)===strlen($data) && rename($temp,$output),
-                'Cannot replace the generated map.');
+            require_tiled(file_put_contents($temp,$data)===strlen($data),'Cannot write the generated map.');
+            // tempnam creates a private file. The published map is served by Apache.
+            require_tiled(chmod($temp,0644),'Cannot make the generated map readable by Apache.');
+            require_tiled(rename($temp,$output),'Cannot replace the generated map.');
         } finally { if(is_file($temp)) unlink($temp); }
     }
     echo "Fernbell layout verified.\n";
