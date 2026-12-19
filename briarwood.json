@@ -1,0 +1,414 @@
+{
+  "region": {
+    "id": "briarwood",
+    "number": "03",
+    "name": "Briarwood",
+    "hub": "foxglove",
+    "discovery": "briarwood",
+    "song": [
+      "leaf",
+      "sun",
+      "bell"
+    ]
+  },
+  "companions": [
+    {
+      "key": "thimble",
+      "species": [
+        "Thimble",
+        "Seed",
+        "A dormouse whose acorn cap catches falling seeds."
+      ],
+      "habitat": "Fernbell Trail",
+      "hiddenHabitat": "Somewhere past the western trees",
+      "hint": "Look for acorns near the stump trail.",
+      "encounter": "friendly"
+    }
+  ],
+  "maps": {
+    "foxglove": {
+      "name": "Foxglove",
+      "type": "exterior",
+      "theme": "foxglove",
+      "entry": [
+        26,
+        12
+      ],
+      "grid": [
+        "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+        "T............................T",
+        "T............................T",
+        "T.~~~..TTT......TT...........T",
+        "T.~~~..TTT......TT........TTTT",
+        "T......TTT......TT........TTTT",
+        "T...............TT........TTTT",
+        "T-----------.................T",
+        "T..........-.........xxxx....T",
+        "T..TTT.....-.-------.xxxx....T",
+        "T..TTT.....-.-------.xxxx....T",
+        "T..........-.-------..=......T",
+        "T......TTT.------------------T",
+        "T......TTT...-------.........T",
+        "T......TTT..........TTTT.....T",
+        "T......TTT..........TTTT.....T",
+        "T......TTT..........TTTT.....T",
+        "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTT"
+      ],
+      "doors": [
+        {
+          "id": "foxglove_return",
+          "label": "Foxglove Lane to Mossbank",
+          "kind": "door",
+          "mode": "road",
+          "to": "mossbank",
+          "reverse": "foxglove_lane",
+          "face": "E",
+          "x": 28,
+          "y": 12,
+          "land": [
+            4,
+            18
+          ]
+        },
+        {
+          "id": "fernbell_lane",
+          "label": "Fernbell Trail",
+          "kind": "door",
+          "mode": "road",
+          "to": "ferntrail",
+          "reverse": "fernbell_return",
+          "face": "W",
+          "x": 1,
+          "y": 7,
+          "landAnchor": "entry"
+        }
+      ],
+      "objects": [
+        {
+          "id": "pella",
+          "kind": "briar_pella",
+          "label": "Pella",
+          "x": 23,
+          "y": 11
+        },
+        {
+          "id": "pella_leaf",
+          "kind": "briar_leaf",
+          "label": "Pressed leaf at the doorstep",
+          "x": 21,
+          "y": 11
+        },
+        {
+          "id": "town_bell",
+          "kind": "briar_stall",
+          "label": "Little town bell",
+          "x": 16,
+          "y": 8
+        },
+        {
+          "id": "seed_stall",
+          "kind": "briar_stall",
+          "label": "Seed stall",
+          "x": 12,
+          "y": 10
+        },
+        {
+          "id": "porch_marks",
+          "kind": "briar_note",
+          "label": "Marks in the grass",
+          "x": 19,
+          "y": 8,
+          "text": "Four square marks show where a porch once stood. A little trail leads into the trees."
+        }
+      ],
+      "decor": [
+        {
+          "kind": "foxglove",
+          "x": 26,
+          "y": 11
+        },
+        {
+          "kind": "foxglove",
+          "x": 27,
+          "y": 13
+        },
+        {
+          "kind": "foxglove",
+          "x": 19,
+          "y": 11
+        },
+        {
+          "kind": "fern",
+          "x": 10,
+          "y": 7
+        },
+        {
+          "kind": "foxglove",
+          "x": 6,
+          "y": 8
+        },
+        {
+          "kind": "stump",
+          "x": 8,
+          "y": 11
+        },
+        {
+          "kind": "fence",
+          "x": 20,
+          "y": 11
+        },
+        {
+          "kind": "fence",
+          "x": 24,
+          "y": 11
+        }
+      ]
+    },
+    "ferntrail": {
+      "name": "Fernbell Trail",
+      "type": "exterior",
+      "theme": "ferntrail",
+      "layout": "tiled/fernbell.generated.json",
+      "doors": [
+        {
+          "id": "fernbell_return",
+          "label": "Trail to Foxglove",
+          "kind": "door",
+          "mode": "road",
+          "to": "foxglove",
+          "reverse": "fernbell_lane",
+          "face": "E",
+          "land": [
+            3,
+            7
+          ]
+        },
+        {
+          "id": "grove_path",
+          "label": "Path to the Walking Grove",
+          "kind": "door",
+          "mode": "road",
+          "to": "driftgrove",
+          "reverse": "grove_return",
+          "face": "W",
+          "land": [
+            26,
+            12
+          ]
+        }
+      ],
+      "objects": [
+        {
+          "id": "bell_flower",
+          "kind": "briar_plant",
+          "label": "Bell flower",
+          "plant": "bell"
+        },
+        {
+          "id": "violet_spear",
+          "kind": "briar_plant",
+          "label": "Foxglove",
+          "plant": "spear"
+        },
+        {
+          "id": "round_fern",
+          "kind": "briar_plant",
+          "label": "Curling fern",
+          "plant": "fern"
+        },
+        {
+          "id": "tracks_stream",
+          "kind": "briar_tracks",
+          "label": "Stream prints",
+          "trail": "stream",
+          "prints": [
+            [
+              7,
+              1
+            ],
+            [
+              -4,
+              -5
+            ],
+            [
+              -16,
+              1
+            ],
+            [
+              -28,
+              -3
+            ],
+            [
+              -40,
+              2
+            ],
+            [
+              -53,
+              -2
+            ]
+          ]
+        },
+        {
+          "id": "tracks_stump",
+          "kind": "briar_tracks",
+          "label": "Stump prints",
+          "trail": "stump",
+          "prints": [
+            [
+              6,
+              3
+            ],
+            [
+              -9,
+              -3
+            ],
+            [
+              -25,
+              4
+            ],
+            [
+              -42,
+              -3
+            ]
+          ]
+        },
+        {
+          "id": "thimble",
+          "kind": "wild",
+          "label": "Thimble",
+          "speciesKey": "thimble"
+        },
+        {
+          "id": "fern_note",
+          "kind": "briar_note",
+          "label": "Nest under a fern",
+          "text": "A tiny nest lies in a bed of moss. A path of acorn shells leads back to the fork."
+        }
+      ]
+    },
+    "driftgrove": {
+      "name": "The Walking Grove",
+      "type": "exterior",
+      "theme": "driftgrove",
+      "entry": [
+        26,
+        12
+      ],
+      "grid": [
+        "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+        "T............................T",
+        "T............................T",
+        "T.TTTTT.TTT..................T",
+        "T.TTTTT.TTT......TTTT........T",
+        "T.TTTTT.TTT..~~~.TTTT..TTTTT.T",
+        "T.TTTTT......~~~.TTTT..TTTTT.T",
+        "T............~~~.......TTTTT.T",
+        "T............~~~.......xxx...T",
+        "T...........-bbb----...xxx...T",
+        "T.a----------~~~.............T",
+        "T...-........~~~.....-.......T",
+        "T...-........~~~....---------T",
+        "T...-..xx....~~~..xx.-.......T",
+        "T...-..xx....~~~..xx.-.......T",
+        "T...-................-..TTTT.T",
+        "T...------------------..TTTT.T",
+        "T............................T",
+        "T............................T",
+        "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTT"
+      ],
+      "doors": [
+        {
+          "id": "grove_return",
+          "label": "Path to Fernbell Trail",
+          "kind": "door",
+          "mode": "road",
+          "to": "ferntrail",
+          "reverse": "grove_path",
+          "face": "E",
+          "x": 28,
+          "y": 12,
+          "landAnchor": "grove_arrival"
+        },
+        {
+          "id": "briar_arch_home",
+          "label": "Living arch to Mossbank",
+          "kind": "door",
+          "mode": "road",
+          "to": "mossbank",
+          "reverse": "briar_arch_out",
+          "face": "E",
+          "x": 2,
+          "y": 10,
+          "land": [
+            4,
+            11
+          ],
+          "unlock": "briarwood_arch"
+        }
+      ],
+      "objects": [
+        {
+          "id": "boots_house",
+          "kind": "briar_house",
+          "label": "Pella’s house",
+          "x": 24,
+          "y": 10
+        },
+        {
+          "id": "root_choir",
+          "kind": "briar_choir",
+          "label": "Root Choir",
+          "x": 20,
+          "y": 11
+        },
+        {
+          "id": "grove_echo",
+          "kind": "briar_echo",
+          "label": "Echo stone",
+          "x": 10,
+          "y": 11
+        },
+        {
+          "id": "bird_nests",
+          "kind": "briar_note",
+          "label": "Nests in the roots",
+          "x": 7,
+          "y": 11,
+          "text": "Tiny birds sleep high in these roots. The trees carried them away from the rushing stream."
+        }
+      ],
+      "decor": [
+        {
+          "kind": "fern",
+          "x": 22,
+          "y": 12
+        },
+        {
+          "kind": "rootHouse",
+          "x": 18,
+          "y": 14
+        },
+        {
+          "kind": "rootHouse",
+          "x": 7,
+          "y": 14
+        },
+        {
+          "kind": "foxglove",
+          "x": 5,
+          "y": 9
+        },
+        {
+          "kind": "foxglove",
+          "x": 9,
+          "y": 16
+        },
+        {
+          "kind": "fern",
+          "x": 16,
+          "y": 10
+        }
+      ]
+    }
+  }
+}

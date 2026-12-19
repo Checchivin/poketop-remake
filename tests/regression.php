@@ -30,6 +30,10 @@ function actor_request(PDO $db, string $key, array $a): array {
 function send(PDO $db, string $key, array $a): array {
     return play_request($db,actor_request($db,$key,$a),$key);
 }
+function turn_action(array $turn,string $choice,$answer=null): array {
+    return ['cmd'=>'duel','id'=>$turn['id'],'mode'=>$turn['mode'] ?? 'rhythm',
+        'choice'=>$choice,'answer'=>$answer,'token'=>$turn['token']];
+}
 function rejected(PDO $db,string $key,array $a,string $error): void {
     $before=read_table($db);
     try {
@@ -49,10 +53,11 @@ function at(PDO $db,int $id,string $map,int $x,int $y): void {
 function near_object(PDO $db,int $id,string $map,string $object): void {
     $w=game_world(); $level=$w['maps'][$map];
     $entry=$level['entry'] ?? $w['spawns'][$id];
-    $matches=array_filter(map_objects($w,read_table($db),$map),fn($o)=>$o['id']===$object);
+    $table=read_table($db);
+    $matches=array_filter(map_objects($w,$table,$map),fn($o)=>$o['id']===$object);
     $o=reset($matches);
     assert_that($o,'Missing test object '.$object);
-    foreach(reachable($level,$entry) as [$x,$y]){
+    foreach(reachable($level,$entry,travel_unlocks($table)) as [$x,$y]){
         if(!nearby(['x'=>$x,'y'=>$y],$o)) continue;
         at($db,$id,$map,$x,$y);
         return;
@@ -85,12 +90,19 @@ function race(PDO $db,string $path,array $pairs): array {
 
 $w=game_world();
 $out=$w['outdoors'];
-$expected=['mossbank','lodge','music','pantry','boats','library','workshop','reedcross','boardwalk','lamphut'];
-assert_that(count($w['maps'])===10 && !array_diff($expected,array_keys($w['maps'])) &&
+$expected=['mossbank','lodge','music','pantry','boats','library','workshop','reedcross','boardwalk','lamphut','foxglove','ferntrail','driftgrove'];
+assert_that(count($w['maps'])===13 && !array_diff($expected,array_keys($w['maps'])) &&
     count($w['spawns'])===8,'Missing maps or spawn slots.');
-assert_that(array_column($w['catalog'],'key')===['sprig','cinder','skim','bongo','pip','mothi','peb','blip','luma','wick'] &&
-    count($w['species'])===count($w['catalog']) && $w['species'][9][0]==='Wick','Catalog indices drifted.');
-$ids=[]; $doors=[];
+assert_that(array_column($w['catalog'],'key')===['sprig','cinder','skim','bongo','pip','mothi','peb','blip','luma','wick','thimble'] &&
+    count($w['species'])===count($w['catalog']) && $w['species'][9][0]==='Wick' && $w['species'][10][0]==='Thimble','Catalog indices drifted.');
+$ids=[]; $doors=[];$travelStates=[];
+foreach([false,true] as $lantern){
+    foreach([null,'stream','seasons'] as $choice){
+        $t=initial_table();$t['lantern']['stamp']=$lantern;
+        $t['briarwood']['stamp']=$choice!==null;$t['briarwood']['choice']=$choice;
+        $travelStates[]=$t;
+    }
+}
 foreach($w['maps'] as $mid=>$map){
     assert_that(preg_match('/^[a-z]+$/D',$mid) && $map['id']===$mid && $map['name']!=='' &&
         isset($w['regions'][$map['region']]) && in_array($map['type'],['interior','exterior'],true),'Invalid map ID or metadata.');
@@ -105,7 +117,7 @@ foreach($w['maps'] as $mid=>$map){
         $doors[$o['id']]=$o;
         $tile=$o['x'].','.$o['y'];
         assert_that(!isset($triggers[$tile]) && isset($w['maps'][$o['to']]) &&
-            walkable($map,$o['x'],$o['y'],true) && walkable($w['maps'][$o['to']],...$o['land']),'Invalid door or landing for '.$o['id']);
+            walkable($map,$o['x'],$o['y'],array_fill_keys(array_values(TILE_UNLOCKS),true)) && walkable($w['maps'][$o['to']],...$o['land']),'Invalid door or landing for '.$o['id']);
         $triggers[$tile]=true;
         if($mid===$out && $o['mode']==='door'){
             [$ax,$ay]=$o['anchor'];
@@ -117,8 +129,8 @@ foreach($w['maps'] as $mid=>$map){
     }
     foreach($starts as $start){
         assert_that(walkable($map,...$start),'Blocked entry for '.$mid);
-        foreach([false,true] as $open){
-            $path=reachable($map,$start,$open);
+        foreach($travelStates as $table){
+            $path=reachable($map,$start,travel_unlocks($table));
             foreach(array_merge($map['objects'],$map['doors']) as $o){
                 assert_that((bool)array_filter($path,fn($p)=>nearby(['x'=>$p[0],'y'=>$p[1]],$o)),
                     'Cannot approach '.$o['id'].' from '.implode(',',$start));
@@ -133,23 +145,31 @@ foreach($doors as $id=>$d){
 }
 assert_that([$doors['bell_ferry']['x'],$doors['bell_ferry']['y']] === [36,27] &&
     $doors['bell_ferry']['mode']==='ferry' && $doors['bell_ferry']['reverse']==='bell_return','Mossbank pier drifted.');
-foreach([false,true] as $open){
-    $table=initial_table(); $table['lantern']['stamp']=$open;
+foreach($travelStates as $table){
+    $flags=travel_unlocks($table);
+    assert_that(exit_usable($doors['light_to_walk'],$table)===$table['lantern']['stamp'] &&
+        exit_usable($doors['briar_arch_home'],$table)===$table['briarwood']['stamp'] &&
+        walkable($w['maps']['driftgrove'],13,9,$flags)===($table['briarwood']['choice']==='stream'),
+        'Shortcut or bridge unlocked from the wrong outcome.');
+    assert_that(!exit_usable(['unlock'=>'unknown'],$table),'Unknown gate opened.');
+    foreach($doors as $exit){
+        if(!exit_usable($exit,$table)) continue;
+        $arrival=$w['maps'][$exit['to']];
+        $path=reachable($arrival,$exit['land'],$flags);
+        foreach(array_merge($arrival['objects'],$arrival['doors']) as $stop){
+            assert_that((bool)array_filter($path,fn($p)=>nearby(['x'=>$p[0],'y'=>$p[1]],$stop)),
+                'No approach to '.$stop['id'].' from the '.$exit['id'].' landing.');
+        }
+    }
     foreach($expected as $start){
         $seen=[$start=>true];$queue=[$start];
         for($i=0;$i<count($queue);$i++){
             foreach($w['maps'][$queue[$i]]['doors'] as $exit){
                 if(!exit_usable($exit,$table) || isset($seen[$exit['to']])) continue;
                 $seen[$exit['to']]=true;$queue[]=$exit['to'];
-                $arrival=$w['maps'][$exit['to']];
-                $path=reachable($arrival,$exit['land'],$open);
-                foreach(array_merge($arrival['objects'],$arrival['doors']) as $stop){
-                    assert_that((bool)array_filter($path,fn($p)=>nearby(['x'=>$p[0],'y'=>$p[1]],$stop)),
-                        'No approach to '.$stop['id'].' from the '.$exit['id'].' landing.');
-                }
             }
         }
-        assert_that(count($seen)===10 && isset($seen[$out]),'A playable place has no route home.');
+        assert_that(count($seen)===13 && isset($seen[$out]),'A playable place has no route home.');
     }
 }
 foreach($w['quests'] as $q) assert_that($q[2]===null||($ids[$q[2]] ?? '')==='story','Quest stop has changed.');
@@ -224,7 +244,7 @@ try {
     send($db,$a,['cmd'=>'visit','id'=>$enc['id']]);
     rejected($db,$a,actor_request($db,$a,['cmd'=>'door','id'=>'exit_music']),'encounter');
     while($battle=public_state($db,$a)['players'][0]['battle']){
-        send($db,$a,['cmd'=>'duel','choice'=>'tap','answer'=>$battle['hp']-$battle['damage'],'token'=>$battle['token']]);
+        send($db,$a,turn_action($battle,'tap',$battle['hp']-$battle['damage']));
     }
     assert_that(read_table($db)['players'][0]['coins']===8 && in_array(5,read_table($db)['players'][0]['team'],true),'Duel reward lost.');
     near_object($db,0,'pantry','shop');
@@ -296,7 +316,7 @@ try {
 
     // Replace only the disposable test save with a baseline-shaped fixture.
     $t=read_table($db);
-    unset($t['schema'],$t['music'],$t['discoveries'],$t['lantern']);
+    unset($t['schema'],$t['music'],$t['discoveries'],$t['lantern'],$t['briarwood']);
     $t['step']=4;$t['round']=9;$t['players'][0]['x']=21;$t['players'][0]['y']=18;
     $t['players'][1]['x']=-1;$t['players'][1]['y']=-1;
     $t['extras']=[['id'=>'gm0','kind'=>'wild','s'=>4,'x'=>23,'y'=>18,'label'=>'Pip']];
@@ -307,7 +327,7 @@ try {
     write_table($db,$t);
     $oldKey=$t['players'][0]['key'];
     $s=public_state($db,$oldKey);
-    assert_that(isset($s['discoveries'],$s['lantern'],$s['players'][0]['firstMeetings']),'Recent legacy poll missed schema 3.');
+    assert_that(isset($s['discoveries'],$s['lantern'],$s['briarwood'],$s['players'][0]['firstMeetings']),'Recent legacy poll missed schema 4.');
     assert_that($s['players'][0]['battle']['token']==='old-turn','Legacy session or active duel invalidated.');
     $migrated=read_table($db);
     $db=null; $db=database($path);
@@ -328,7 +348,9 @@ try {
         'Unknown room did not recover to the outdoor spawn.');
     echo "PASS legacy SQLite upgrade, retained progress, catches and battle, PIN and map recovery\n";
     require __DIR__.'/lantern-cases.php';
+    require __DIR__.'/briarwood-cases.php';
 } finally {
     $db=null;
     unlink($path);
+    if(is_file($path.'.references.sqlite3'))unlink($path.'.references.sqlite3');
 }

@@ -111,7 +111,7 @@ function lanternChanged(old){
 function friendDetails(i){
  const c=world.catalog[i],p=me()
  const known=p.team.includes(i),first=p.firstMeetings[c.key],stop=first?.stop&&anywhere(first.stop)
- const habitat=c.discovery&&!state.discoveries[c.discovery]?'Across the water':c.habitat
+ const habitat=c.discovery&&!state.discoveries[c.discovery]?(c.hiddenHabitat||'Across the water'):c.habitat
  const place=first&&world.maps[first.map]?mapName(first.map):'a previous stop'
  let history='Already a friend'
  if(first?.kind==='starter')history='Chose this friend at camp.'

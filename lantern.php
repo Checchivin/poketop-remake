@@ -5,7 +5,7 @@ function lantern_state(): array {
     return ['stage'=>0,'namedBy'=>null,'litBy'=>null,'stamp'=>false,'dedication'=>null,'chooser'=>null];
 }
 function initial_discoveries(): array {
-    return ['ticket'=>false,'lanternfen'=>false,'reedcross'=>false];
+    return ['ticket'=>false,'lanternfen'=>false,'reedcross'=>false,'briarwoodRumor'=>false,'briarwood'=>false];
 }
 function learn_ticket(array &$t): void {
     if($t['discoveries']['ticket']) return;

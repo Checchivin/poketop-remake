@@ -244,3 +244,22 @@ svg{width:22px;height:22px;flex-shrink:0}
  #sheet.referenceSheet{max-height:calc(100dvh - 20px)}
  .referenceColumns{grid-template-columns:1fr;gap:4px}
 }
+
+.forestPetals{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.forestPetal{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:42px;padding:6px 10px;
+ border:2px solid #879480;border-radius:15px;background:#ecead3;color:#314c42}
+.forestPetal.lit{background:#ffe397;border-color:#98663f;color:#5c402f}
+.forestPetal.leaf.lit{background:#d5edb0}.forestPetal.bell.lit{background:#e3d5f8}
+.trackLine{padding:8px 10px;margin:8px 0;border-radius:12px;background:#efe9d2}
+.trackPrints{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;margin-top:6px}
+.trackPrint{display:grid;place-items:center;min-height:42px;background:#ded6b5;border-radius:8px}
+.trackPrint.paired{background:#d8e8c2;color:#395946}
+.trackPrint i{position:relative;width:13px;height:17px;border-radius:7px 8px 5px 4px;background:#7e533e;transform:rotate(-17deg);margin-top:4px}
+.trackPrint i:before{content:'';position:absolute;top:-5px;left:1px;width:4px;height:4px;background:inherit;border-radius:50%;box-shadow:5px -2px #7e533e,10px 1px #7e533e}
+.smallTrack .trackPrint i{transform:scale(.78) rotate(14deg)}
+.trackPrint span{font-size:11px}
+.friendlyPortrait{position:relative;display:grid;place-items:center;margin:8px auto;width:136px;min-height:122px;border-radius:22px;background:#f0e6c4}
+.friendlyPortrait.seeds img{transform:translateY(5px) rotate(-5deg)}
+.friendlyPortrait.listen img{transform:scale(1.1) rotate(6deg)}
+.friendlyPortrait span{font-size:29px;position:absolute;right:12px;top:9px;color:#935e3e}
+#sheet .friendlyIntent{font-size:20px}

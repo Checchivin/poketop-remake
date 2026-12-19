@@ -14,11 +14,11 @@ try{
     $checks[]='PHP '.PHP_VERSION.' is responding.';
     require_once __DIR__.'/storage.php';
     $w=game_world();
-    $maps=['mossbank','lodge','music','pantry','boats','library','workshop','reedcross','boardwalk','lamphut'];
+    $maps=['mossbank','lodge','music','pantry','boats','library','workshop','reedcross','boardwalk','lamphut','foxglove','ferntrail','driftgrove'];
     if(count($w['maps'])!==count($maps) || array_diff($maps,array_keys($w['maps'])) || count($w['spawns'])!==8){
-        throw new RuntimeException('Copy the complete Mossbank and Lanternfen files.');
+        throw new RuntimeException('Copy the complete Bellwater world files.');
     }
-    $checks[]='Ten maps, eight starts and paired exits loaded.';
+    $checks[]='Thirteen maps, eight starts and paired exits loaded.';
     $checks[]=function_exists('curl_init')?'PHP cURL is available for optional reference lookups.':
         'PHP cURL is unavailable for optional reference lookups. The game and saved comparisons still work.';
     $file=save_file();
@@ -67,6 +67,17 @@ try{
         throw new RuntimeException('The independent Bell Ferry check failed.');
     }
     $checks[]='One test explorer sailed to Lanternfen. The other stayed in Mossbank.';
+    $temporary=read_table($db);
+    place($temporary['players'][0],'mossbank',[4,18],'W');
+    write_table($db,$temporary);
+    $a['state']=play_request($db,['cmd'=>'state'],$a['key'])['state'];
+    $send(['cmd'=>'door','id'=>'foxglove_lane']);
+    $mirror=play_request($db,['cmd'=>'state'],$b['key'])['state'];
+    if($mirror['players'][0]['map']!=='foxglove' || $mirror['players'][1]['map']!=='mossbank' ||
+       !$mirror['discoveries']['briarwood']){
+        throw new RuntimeException('The independent Foxglove Lane check failed.');
+    }
+    $checks[]='One test explorer walked to Briarwood. The other stayed in Mossbank.';
 } catch(Throwable $e) {
     $error=$e->getMessage();
 }

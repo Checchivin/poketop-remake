@@ -1,0 +1,69 @@
+{
+    "grid": [
+        "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+        "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+        "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+        "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+        "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+        "TTTTT........x............TTTT",
+        "TTTTT.....................TTTT",
+        "TTTTT.----+--------------.TTTT",
+        "TTTTT.-.................-.TTTT",
+        "TTTTT.-.~~~~~~~~~~~~~~..-....T",
+        "T.....-.~~~~~~~~~~~~~~..-....T",
+        "T------.~~~~~~~~~~~~~~..-----T",
+        "T.....-.TTTTTTTTTTTTTT..-....T",
+        "T.....-.................-....T",
+        "TTTTT.--x----------------.TTTT",
+        "TTTTT.......+.............TTTT",
+        "TTTTT.....................TTTT",
+        "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+        "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTT"
+    ],
+    "points": {
+        "bell_flower": [
+            23,
+            6
+        ],
+        "entry": [
+            26,
+            11
+        ],
+        "fern_note": [
+            8,
+            14
+        ],
+        "fernbell_return": [
+            28,
+            11
+        ],
+        "grove_arrival": [
+            3,
+            11
+        ],
+        "grove_path": [
+            1,
+            11
+        ],
+        "round_fern": [
+            23,
+            14
+        ],
+        "thimble": [
+            12,
+            15
+        ],
+        "tracks_stream": [
+            18,
+            7
+        ],
+        "tracks_stump": [
+            18,
+            14
+        ],
+        "violet_spear": [
+            25,
+            10
+        ]
+    }
+}

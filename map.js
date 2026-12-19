@@ -10,8 +10,14 @@ const vectors={N:[0,-1],S:[0,1],E:[1,0],W:[-1,0]}
 const me=()=>state.players[state.me]
 const dist=(p,o)=>p.map&&o.map&&p.map!==o.map?Infinity:Math.max(Math.abs(p.x-o.x),Math.abs(p.y-o.y))
 const objects=(id=map.id)=>world.maps[id].objects.concat(world.maps[id].doors,(state?.extras||[]).filter(o=>o.map===id))
-const usable=o=>!o.unlock||o.unlock==='lantern'&&Boolean(state?.lantern.stamp)
-const active=()=>objects().filter(o=>usable(o)&&(o.kind!=='letter'||state?.lantern.stamp)&&
+function unlocked(key){
+ if(key==='lantern')return Boolean(state?.lantern.stamp)
+ if(key==='briarwood_arch')return Boolean(state?.briarwood.stamp)
+ return key==='briarwood_bridge'&&Boolean(state?.briarwood.stamp)&&state.briarwood.choice==='stream'
+}
+const travelKey=()=>Object.values(world.tileUnlocks).map(k=>Number(unlocked(k))).join('')
+const usable=o=>!o.unlock||unlocked(o.unlock)
+const active=()=>objects().filter(o=>usable(o)&&(!o.show||o.show===state?.briarwood.choice)&&(o.kind!=='letter'||state?.lantern.stamp)&&
  (o.kind!=='wild'||!state||!me().met.includes(o.id)))
 const byId=id=>active().find(o=>o.id===id)
 const anywhere=id=>Object.keys(world.maps).flatMap(id=>objects(id)).find(o=>o.id===id)
@@ -20,11 +26,14 @@ const mapName=id=>{
  const m=world.maps[id]
  return m.nameDiscovery&&!state?.discoveries[m.nameDiscovery]?m.unreadName:m.name
 }
-const free=(x,y,id=map.id)=>(state?.lantern.stamp?'.,-=res+g':'.,-=res+').includes(world.maps[id].grid[y]?.[x]||'#')
+const free=(x,y,id=map.id)=>{
+ const tile=world.maps[id].grid[y]?.[x]||'#'
+ return '.,-=res+'.includes(tile)||unlocked(world.tileUnlocks[tile])
+}
 const navCache=new Map()
 function navTree(origin){
  const id=origin.map??map.id
- const key=[id,origin.x,origin.y,Boolean(state?.lantern.stamp)].join('/')
+ const key=[id,origin.x,origin.y,travelKey()].join('/')
  if(navCache.has(key))return navCache.get(key)
  const start={x:origin.x,y:origin.y,length:0,prev:null}
  const nodes=new Map([[origin.x+','+origin.y,start]]),queue=[start]
@@ -94,14 +103,14 @@ let markerCache
 function nextDoor(point){
  if(!point?.map||point.map===map.id)return null
  const p=me()
- const key=[p.map,p.x,p.y,point.map,point.x,point.y,state.lantern.stamp].join('/')
+ const key=[p.map,p.x,p.y,point.map,point.x,point.y,travelKey()].join('/')
  if(markerCache?.key!==key)markerCache={key,door:routeLeg(p,point,true)?.door||null}
  return markerCache.door
 }
 function selectMap(id){
  map=world.maps[id]
  canvas.setAttribute('aria-label',mapName(id)+'. Tap a floor or path to walk, or use the arrow keys.')
- if(!sceneryCache.has(id))sceneryCache.set(id,map.theme==='outdoors'?scenery(map):map.type==='interior'?roomScenery(map):marshScenery(map))
+ if(!sceneryCache.has(id))sceneryCache.set(id,map.theme==='outdoors'?scenery(map):map.type==='interior'?roomScenery(map):forestThemes.includes(map.theme)?forestScenery(map):marshScenery(map))
  bg=sceneryCache.get(id)
  sprites={}
  camera={x:0,y:0}
@@ -168,10 +177,11 @@ function draw(time){
  g.drawImage(bg,0,0)
  if(map.theme==='outdoors')outdoorEffects(g,t,bg,map)
  if(map.region==='lanternfen'||map.id===world.outdoors)lanternScenery(g,map,t)
+ forestOverlay(g,map,t)
  for(const r of route)oval(g,r.x*tile+12,r.y*tile+12,2,2,'#fff9cb')
  const point=state&&trackedPoint()
  const marker=point&&(point.map===map.id?point:nextDoor(point))
- const items=(state?active():objects()).map(o=>({o,y:o.y}))
+ const items=(state?active():objects().filter(o=>!o.show&&usable(o))).map(o=>({o,y:o.y}))
  for(const p of positions)items.push(p)
  for(const {o,q,s,x,y,a} of items.sort((a,b)=>a.y-b.y||Number(a.q?.id===state?.me)-Number(b.q?.id===state?.me))){
   if(o){
@@ -192,7 +202,7 @@ function draw(time){
  }
  if(map.id==='music')bandLights(g,state?.music.stage===5,bandBeat)
  g.restore()
- box(ctx,0,0,canvas.width,canvas.height,map.type==='interior'?roomPalette(map.theme).border:'#294c50')
+ box(ctx,0,0,canvas.width,canvas.height,map.type==='interior'?roomPalette(map.theme).border:forestThemes.includes(map.theme)?'#24483a':'#294c50')
  ctx.drawImage(scene,viewport.x,viewport.y,W*viewport.scale,H*viewport.scale)
  if(state&&!reduced.matches&&time-transitionAt<180){
   ctx.fillStyle='rgba(22,32,41,'+(.55*(1-(time-transitionAt)/180))+')'
@@ -228,12 +238,16 @@ function planRoute(){
  route=leg.path
  target=leg.door?.id||(interact?point.id:null)
  journey.position=positionKey(point)
- journey.unlocked=state.lantern.stamp
+ journey.unlocked=travelKey()
 }
 function requestPassage(o,continuing=null){
- if(o.mode!=='ferry')return useDoor(o,continuing,actor())
- dialog('boarding','Board the Bell Ferry?',note('Sail to '+esc(mapName(o.to))+'. The ferry is free.')+
+ const ferry=o.mode==='ferry'
+ const regional=o.mode==='road'&&map.region!==world.maps[o.to].region
+ if(!ferry&&!regional)return useDoor(o,continuing,actor())
+ if(ferry)dialog('boarding','Board the Bell Ferry?',note('Sail to '+esc(mapName(o.to))+'. The ferry is free.')+
   small('“The name is gone. Can you help me find it?”')+row(b('boardFerry','Board','primary'),b('close','Stay here')))
+ else dialog('boarding',o.unlock?'Cross the living arch?':'Cross Foxglove Lane?',
+  note('Walk to '+esc(mapName(o.to))+'.')+row(b('crossRoad','Cross','primary'),b('close','Stay here')))
  pendingBoard={o,continuing,local:modalLocal}
 }
 function resumeJourney(continuing,epoch){
@@ -264,7 +278,7 @@ function endCrossing(resume=true){
 async function walk(t){
  if(!idle()||walking||t-lastStep<156||t-transitionAt<200||busy)return
  const p=me()
- if(journey&&(journey.position!==positionKey(destination(journey))||journey.unlocked!==state.lantern.stamp)){
+ if(journey&&(journey.position!==positionKey(destination(journey))||journey.unlocked!==travelKey())){
   planRoute()
  }
  if(held||queuedDirection||route.length){
@@ -321,5 +335,5 @@ canvas.addEventListener('pointerdown',e=>{
  if(px<0||py<0||px>=scene.width||py>=scene.height){stop();return}
  const x=Math.floor((px+camera.x)/tile),y=Math.floor((py+camera.y)/tile)
  const o=active().find(v=>v.x===x&&v.y===y||v.anchor?.[0]===x&&v.anchor?.[1]===y)
- if(o)go(o);else if(free(x,y))go({x,y},false);else if(map.grid[y]?.[x]==='g')toast('The lantern path is dark. Take the main trail.');else toast('Try a clear floor tile or path.')
+ if(o)go(o);else if(free(x,y))go({x,y},false);else if(world.tileUnlocks[map.grid[y]?.[x]])toast('This path is still closed. Take the main trail.');else toast('Try a clear floor tile or path.')
 })

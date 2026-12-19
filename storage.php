@@ -29,6 +29,26 @@ function game_world(): array {
             $data['catalog'][]=$companion;
         }
     }
+    $layouts=[];
+    foreach($maps as $id=>&$map){
+        if(!isset($map['layout']))continue;
+        $layout=json_decode(file_get_contents(__DIR__.'/'.$map['layout']),true,512,JSON_THROW_ON_ERROR);
+        $points=$layout['points'];
+        need(!isset($map['grid']) && !isset($map['entry']) && isset($points['entry']),'Tiled maps use the generated grid and entry.',503);
+        $map['grid']=$layout['grid'];
+        $map['entry']=$points['entry'];
+        foreach(['objects','doors'] as $kind){
+            foreach($map[$kind] as &$object){
+                need(!isset($object['x']) && !isset($object['y']) && isset($points[$object['id']]),
+                    'Tiled anchors must supply each object position once.',503);
+                [$object['x'],$object['y']]=$points[$object['id']];
+            }
+            unset($object);
+        }
+        unset($map['layout']);
+        $layouts[$id]=$points;
+    }
+    unset($map);
     $keys=array_column($data['catalog'],'key');
     need(count($keys)===count($data['species']) && count($keys)===count(array_unique($keys)),
         'Each companion needs one catalog key.',503);
@@ -54,7 +74,14 @@ function game_world(): array {
                     need(isset($indices[$o['speciesKey']]),'Unknown wild companion.',503);
                     $o['s']=$indices[$o['speciesKey']];
                 }
-                if($kind==='doors') $exits[$o['id']]=$o;
+                if($kind==='doors'){
+                    if(isset($o['landAnchor'])){
+                        need(!isset($o['land']) && isset($layouts[$o['to']][$o['landAnchor']]),'Missing or duplicate landing anchor.',503);
+                        $o['land']=$layouts[$o['to']][$o['landAnchor']];
+                        unset($o['landAnchor']);
+                    }
+                    $exits[$o['id']]=$o;
+                }
             }
             unset($o);
         }
@@ -62,15 +89,17 @@ function game_world(): array {
     unset($map);
     foreach($exits as $id=>$exit){
         $back=$exits[$exit['reverse']] ?? [];
-        need(in_array($exit['mode'],['door','road','ferry','tunnel','lift'],true) &&
+        $condition=$exit['unlock'] ?? null;
+        $tile=$maps[$exit['map']]['grid'][$exit['y']][$exit['x']];
+        need($condition===(TILE_UNLOCKS[$tile] ?? null) && in_array($exit['mode'],['door','road','ferry','tunnel','lift'],true) &&
             ($back['reverse'] ?? null)===$id && $back['map']===$exit['to'] && $back['to']===$exit['map'] &&
             $back['mode']===$exit['mode'] && ($back['unlock'] ?? null)===($exit['unlock'] ?? null) &&
             walkable($maps[$exit['to']],...$exit['land']) &&
-            walkable($maps[$exit['map']],$exit['x'],$exit['y'],isset($exit['unlock'])),
+            walkable($maps[$exit['map']],$exit['x'],$exit['y'],$condition===null?[]:[$condition=>true]),
             'An exit needs a reciprocal route and a clear landing.',503);
     }
     unset($data['region'],$data['regionFiles'],$data['grid'],$data['objects'],$data['doors'],$data['rooms']);
-    return $w=$data+['regions'=>$regions,'maps'=>$maps];
+    return $w=$data+['regions'=>$regions,'maps'=>$maps,'tileUnlocks'=>TILE_UNLOCKS];
 }
 
 function save_file(): string {

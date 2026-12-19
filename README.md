@@ -1,22 +1,22 @@
-# Poketop 0.3.1 · The Guide’s Reference Shelf
+# Poketop 0.4.0 · The Village That Walked Away
 
-Take the Bell Ferry from Mossbank Valley to Lanternfen in **Bellwater · The Roads That Forgot Their Names**. The crossing is free from the first visit. Friends cards update while the sheet is open, and the guide can keep optional PokéAPI comparisons beside their own Bellwater companions.
+Follow Foxglove Lane west from Mossbank in **Bellwater · The Roads That Forgot Their Names**. Help Pella find her walking house, befriend Thimble, and decide how the village travels. The road and the Bell Ferry are free from the first visit. All play works over your home network without internet access.
 
 ## Run in XAMPP
 
 1. Use XAMPP with PHP 8.0 or later and PDO SQLite enabled. Put this checkout anywhere under Apache’s document root, such as `htdocs/games/poketop-remake`, and start Apache in the XAMPP control panel.
 2. Open the folder URL with a trailing slash, for example `http://localhost/games/poketop-remake/`. Include your port if Apache uses one, such as `:8080`. The root of the checkout is the game. The browser loads its scripts, fonts, art, and audio locally.
-3. Open `check.php` under that same URL on the host to check PHP, the configured save path, and independent in-memory trips through Scout Lodge and across the Bell Ferry. It leaves the family save unopened.
+3. Open `check.php` under that same URL on the host to check PHP, the configured save path, and independent in-memory trips through Scout Lodge, across the Bell Ferry and along Foxglove Lane. It leaves the family save unopened.
 4. On the first visit, create the guide with a name and four-digit PIN. Choose **Players** for the table code and local address. On each other device on the same Wi-Fi, open the host computer’s LAN address with the same port and folder, choose **New player**, and enter the code. Allow Apache through the host firewall on the home network if needed. To return, use **Sign in** with the saved name and PIN. The table has eight slots including the guide.
 
-Use the arrows, WASD, the touch pad or tap a floor tile to move. Tap a doorway, use the nearby gold button, or press **E** to enter or leave. **Map** opens Here, Region and World views. **Journal**, **Players → Find**, and **Bag → Visit pantry** can guide an explorer between maps. Each Bell Ferry crossing asks for **Board** or **Stay here**. Press **Esc** or start walking in another direction to cancel a route. A refresh resumes at the last confirmed tile. The speaker button remembers its setting on each browser. Dialogs offer **Read with me** when the device has a local English voice.
+Use the arrows, WASD, the touch pad or tap a floor tile to move. Tap a doorway, use the nearby gold button, or press **E** to enter or leave. **Map** opens Here, Region and World views. **Journal**, **Players → Find**, and **Bag → Visit pantry** can guide an explorer between maps. The Bell Ferry asks for **Board** or **Stay here**. Roads that cross a region boundary ask for **Cross** or **Stay here**, including on an automatic route. Press **Esc** or start walking in another direction to cancel a route. A refresh resumes at the last confirmed tile. The speaker button remembers its setting on each browser. Dialogs offer **Read with me** when the device has a local English voice.
 
 ## Save location, backup and rollback
 
 - The Mac default is `/Users/Shared/Poketop-XAMPP/mossbank.sqlite3`. On other platforms the save is in `Poketop-XAMPP/mossbank.sqlite3` beside the document root. An existing absolute `POKETOP_SAVE` override continues to take precedence. Keep that file outside the served tree. Apache needs write access to its directory and the file so SQLite can commit updates.
-- Stop Apache before changing releases. Copy the save and any SQLite sidecar files next to it to a private backup location outside the document root. Keep the previous release’s files as well. Start this release with the same save configuration. The first authenticated request upgrades outdoor-only and 0.2.0 saves to schema 3 in one SQLite transaction. Existing explorers keep their names, PINs, sessions, duels, supplies and quest progress. Old locations default to Mossbank. Invalid positions recover on their map, and an unknown map returns the explorer to camp. Previously owned companions with no first-meeting record say “Already a friend.” The next load leaves migrated data intact.
+- Stop Apache before changing releases. Copy the save and any SQLite sidecar files next to it to a private backup location outside the document root. Keep the previous release’s files as well. Start this release with the same save configuration. Signing in or resuming an authenticated session upgrades outdoor-only, schema 2 and schema 3 saves to schema 4 in one SQLite transaction. Existing explorers keep their names, PINs, sessions, pending rhythm turns, supplies, locations, friendships, stamps and quest progress. The separate reference shelf keeps its saved comparisons and settings. Old locations default to Mossbank. Invalid positions recover on their map, and an unknown map returns the explorer to camp. Previously owned companions with no first-meeting record say “Already a friend.” The next load leaves migrated data intact.
 - To roll back, stop Apache, keep a separate copy of the upgraded save and any sidecars, and restore both the prior release and its matching pre-upgrade backup. Any play since the backup stays in the upgraded copy. Restart Apache and refresh all devices after changing releases.
-- For development and demonstrations, set `POKETOP_SAVE` to a fresh disposable file outside the document root. The automated PHP suites use disposable files. The guide’s shelf reads the current session from the game save and writes only its separate reference file. Release 0.3.1 keeps gameplay schema 3 without a migration from 0.3.0.
+- For development and demonstrations, set `POKETOP_SAVE` to a fresh disposable file outside the document root. The automated PHP suites use disposable files. The guide’s shelf reads the current session from the game save and writes only its separate reference file.
 
 ## Guide’s Reference Shelf
 
@@ -24,7 +24,7 @@ Open **Guide desk → Reference shelf**. Online lookups start off for each save.
 
 **Save comparison** asks you to confirm the preview and Bellwater friend. A saved copy retains its own retrieval time and levels even when you refresh the preview. **Try a question** uses your own Bellwater collection and reveals the answer when asked. The shelf belongs to the guide and stays separate from the game’s Friends cards, journal and rewards.
 
-An online lookup sends an HTTPS GET from the XAMPP host to `https://pokeapi.co/api/v2/pokemon/<number>/`. PokéAPI receives the selected number in the path and standard connection metadata such as the host’s public IP. The host sends `Accept: application/json` and `User-Agent: Poketop-Reference/0.3.1`. cURL adds the usual host and encoding headers. Explorer names, PINs, session keys, table codes, Bellwater friend keys, and typed input outside an explicit lookup stay local. The shelf stores the returned name and number, source URL, API version 2, local format version 1, UTC retrieval time, and the two sets of reported level-up moves. Its local cache follows the fair-use guidance, and its two tables use each move’s own version detail. [PokéAPI fair-use policy](https://pokeapi.co/v2#fair-use-policy) · [Pokémon resource](https://pokeapi.co/v2#pokemon) · [Move version fields](https://pokeapi.co/v2#pokemonmoveversion-type)
+An online lookup sends an HTTPS GET from the XAMPP host to `https://pokeapi.co/api/v2/pokemon/<number>/`. PokéAPI receives the selected number in the path and standard connection metadata such as the host’s public IP. The host sends `Accept: application/json` and `User-Agent: Poketop-Reference/0.4.0`. cURL adds the usual host and encoding headers. Explorer names, PINs, session keys, table codes, Bellwater friend keys, and typed input outside an explicit lookup stay local. The shelf stores the returned name and number, source URL, API version 2, local format version 1, UTC retrieval time, and the two sets of reported level-up moves. Its local cache follows the fair-use guidance, and its two tables use each move’s own version detail. [PokéAPI fair-use policy](https://pokeapi.co/v2#fair-use-policy) · [Pokémon resource](https://pokeapi.co/v2#pokemon) · [Move version fields](https://pokeapi.co/v2#pokemonmoveversion-type)
 
 ### Optional PHP cURL and local storage
 
@@ -40,7 +40,19 @@ The shelf uses the full save path plus `.references.sqlite3`. For example, `moss
 4. Take the ferry to Lanternfen and finish the hut lamps if they are still open. Visit Wick and choose **Walk with Wick** once befriended.
 5. Take the ferry home and visit Pip’s pantry. The guide can reopen the saved comparison and reveal a **Try a question** answer during the outing.
 
-## Five-minute family playtest
+## Five-minute Briarwood playtest
+
+Start at Scout Mae. On two devices, let the adult and child control their own explorers. For solo play use the copy of the clue at Pella’s doorstep.
+
+1. The adult walks into **Seed Library** while the child chooses **Journal → Follow the Briarwood clue**. Read the western sign, follow Foxglove Lane and choose **Cross**. The adult sees Briarwood appear in **Map → World** while staying in the library.
+2. Find **Pella** on her empty doorstep. Take the bell and watch the three petals light up. The adult reads the pressed leaf in the library and saves its clue. The child can read it in the **Journal**.
+3. Follow the local trail to **Fernbell Trail**. Look for the bell-shaped flower, then compare the stump and stream prints. Pair four large prints with four little prints and count the two little ones left over. This is a good first stopping point.
+4. For the full **10–15 minute outing**, take the stream trail to the grove, find the boots and ring the bell for the **Root Choir**. Preview both choices together, confirm one, and check the stamp and the living arch from both devices. Try **Bag → Visit pantry** through the arch.
+5. Visit **Thimble** on Fernbell Trail whenever you like. Catch falling seeds with Guard and hum when Thimble listens. Two kind replies also work. Refresh mid-turn to see the same intent, then choose **Walk with Thimble** after the friendship.
+
+**Gather** brings everyone back to camp, including explorers who are signed out. **Replay story** keeps Briarwood’s clues, ending, stamp, and arch, along with the lantern outcome and first-meeting history. It restarts the original story and reopens The Missing Beat while retaining its stamp. Each explorer can track a different story in the journal.
+
+### Lanternfen playtest
 
 Start near Scout Mae. The parent and child each control their own explorer.
 
@@ -50,7 +62,7 @@ Start near Scout Mae. The parent and child each control their own explorer.
 4. Follow the plank trail to the **Lamp Keeper’s Hut**. The parent can read the lantern note from Mossbank’s Boat House, or choose **Players → Find**, then **Board** to join the child. Count two glowing lamps and light three more.
 5. Choose the snail nest or the night boat. Both explorers get the Lanternfen stamp and can see their choice in the journal. Refresh in the hut, then use **Bag → Visit pantry**. Look for the shorter lantern path on the return trip.
 
-For a **10–15 minute outing**, let the child explore both trails, befriend Wick on Firefly Boardwalk, practice the lamps again, and stop at Scout Lodge for the Briarwood letter. Then pick up the unfinished Mossbank story. **Gather** keeps all progress. **Replay story** resets the original story and reopens The Missing Beat while retaining its stamp. The lantern clues, ending, shortcut and stamp stay earned. Each explorer can change their tracked story in the journal. The choice is saved on that browser.
+For a **10–15 minute outing**, let the child explore both trails, befriend Wick on Firefly Boardwalk, practice the lamps again, and stop at Scout Lodge for the letter pointing to Foxglove Lane. Then pick up the unfinished Mossbank story. **Gather** keeps all progress. **Replay story** resets the original story and reopens The Missing Beat while retaining its stamp. The lantern clues, ending, shortcut and stamp stay earned. Each explorer can change their tracked story in the journal. The choice is saved on that browser.
 
 ## Regression checks
 
@@ -59,18 +71,20 @@ Run these checks from the checkout root on Mac.
 ```sh
 /Applications/XAMPP/xamppfiles/bin/php tests/regression.php
 /Applications/XAMPP/xamppfiles/bin/php tests/references.php
-(for file in *.php tests/*.php; do /Applications/XAMPP/xamppfiles/bin/php -l "$file" || exit; done)
+/Applications/XAMPP/xamppfiles/bin/php tiled/convert.php --check
+/Applications/XAMPP/xamppfiles/bin/php tests/tiled.php
+(for file in *.php tests/*.php tiled/*.php; do /Applications/XAMPP/xamppfiles/bin/php -l "$file" || exit; done)
 (for file in *.js; do node --check "$file" || exit; done)
 git diff --check
 ```
 
-Use `php` in place of XAMPP’s absolute PHP path on platforms where the configured PHP is already on the command line. The suite covers all ten maps, both travel graphs, all eight spawns, the original campaign and music quest, Wick, both lantern endings, first meetings, independent travel, and old saves reopened after migration. Its races use two PHP processes and one disposable SQLite database. PHP test entry points return 404 over HTTP.
+Use `php` in place of XAMPP’s absolute PHP path on platforms where the configured PHP is already on the command line. The suite covers all thirteen maps, all eight starts, the six shortcut and bridge states, the original campaign and music quest, both lantern and Briarwood endings, first meetings, friendship turns, independent travel, and old saves reopened after migration. Its races use two PHP processes and one disposable SQLite database. PHP test entry points return 404 over HTTP.
 
 ### Browser regression and screenshots
 
 The browser regression uses Node 24 and a disposable Chrome profile. These are development tools. Run it against a game on loopback with a fresh `POKETOP_SAVE` file. The runner checks that `check.php` reports the exact supplied path and that the table is empty before it creates test players.
 
-For example, serve the checkout on port 18920 using XAMPP Apache. Set `POKETOP_SAVE` to a temporary file in the test instance, such as with Apache’s `SetEnv POKETOP_SAVE /private/tmp/poketop-release-031/current.sqlite3`. Start Chrome in another terminal.
+For example, serve the checkout on port 18920 using XAMPP Apache. Set `POKETOP_SAVE` to a temporary file in the test instance, such as with Apache’s `SetEnv POKETOP_SAVE /private/tmp/poketop-release-040/game.sqlite3`. Start Chrome in another terminal.
 
 ```sh
 test_profile=$(mktemp -d)
@@ -83,19 +97,19 @@ Run the browser test with the local folder URL and disposable save configured on
 
 ```sh
 /Applications/XAMPP/xamppfiles/bin/php tests/browser.php \
-  'http://127.0.0.1:18920/Current%20Mossbank/' \
-  /private/tmp/poketop-release-031/current.sqlite3 /private/tmp/poketop-release-031/current-captures 18921
+  'http://127.0.0.1:18920/Game%20Mossbank/' \
+  /private/tmp/poketop-release-040/game.sqlite3 /private/tmp/poketop-release-040/captures 18921
 ```
 
 Use a separate disposable save for each campaign variant. The second variant takes the ferry round trip before visiting Scout Mae. Both verify Sol’s **Help Sol** choice and finish all three Mossbank quests.
 
 ```sh
 php_xampp=/Applications/XAMPP/xamppfiles/bin/php
-test_data=/private/tmp/poketop-release-031
-"$php_xampp" tests/browser.php 'http://127.0.0.1:18920/Current%20Before%20Mossbank/' \
-  "$test_data/current-before.sqlite3" "$test_data/current-captures" 18921 campaign-before
-"$php_xampp" tests/browser.php 'http://127.0.0.1:18920/Current%20After%20Mossbank/' \
-  "$test_data/current-after.sqlite3" "$test_data/current-captures" 18921 campaign-after
+test_data=/private/tmp/poketop-release-040
+"$php_xampp" tests/browser.php 'http://127.0.0.1:18920/Before%20Mossbank/' \
+  "$test_data/before.sqlite3" "$test_data/captures" 18921 campaign-before
+"$php_xampp" tests/browser.php 'http://127.0.0.1:18920/After%20Mossbank/' \
+  "$test_data/after.sqlite3" "$test_data/captures" 18921 campaign-after
 ```
 
 The reference suite validates exact fixture rows, authorization, cache lifecycle, separate saves and unchanged game rows. Its PHP process races cover pending fetches, expiry, disable and re-enable, clear and re-enable, and logout.
@@ -106,7 +120,7 @@ Use a fresh disposable save for each mode. The `reference` mode requires a fake 
 
 ```sh
 /Applications/XAMPP/xamppfiles/bin/php tests/reference-browser-fixture.php \
-  > /private/tmp/poketop-release-031/reference-prepend.php
+  > /private/tmp/poketop-release-040/reference-prepend.php
 ```
 
 In the isolated test Apache configuration, use your checkout path in the alias and enable the prepend only for that alias’s reference endpoint.
@@ -114,25 +128,25 @@ In the isolated test Apache configuration, use your checkout path in the alias a
 ```apache
 Alias "/Fixture Mossbank/" "/Applications/XAMPP/xamppfiles/htdocs/github/poketop-remake/"
 <Location "/Fixture Mossbank/">
-    SetEnv POKETOP_SAVE /private/tmp/poketop-release-031/fixture.sqlite3
+    SetEnv POKETOP_SAVE /private/tmp/poketop-release-040/fixture.sqlite3
 </Location>
 <Location "/Fixture Mossbank/references.php">
-    php_value auto_prepend_file "/private/tmp/poketop-release-031/reference-prepend.php"
+    php_value auto_prepend_file "/private/tmp/poketop-release-040/reference-prepend.php"
 </Location>
 ```
 
 ```sh
 /Applications/XAMPP/xamppfiles/bin/php tests/browser.php \
   'http://127.0.0.1:18920/Fixture%20Mossbank/' \
-  /private/tmp/poketop-release-031/fixture.sqlite3 /private/tmp/poketop-release-031/reference-captures 18921 reference
+  /private/tmp/poketop-release-040/fixture.sqlite3 /private/tmp/poketop-release-040/captures 18921 reference
 ```
 
-The runner verifies the fixture before enabling lookups. The automated fixture suite needs only loopback networking. The screenshots below show invented fixture data. The separate live check used the normal endpoint and retrieved #9, Blastoise, with both Red/Blue and Yellow groups on XAMPP. It turned online lookups off afterward.
+The runner verifies the fixture before enabling lookups. The automated fixture suite needs only loopback networking. The screenshots below show invented fixture data. The 0.3.1 live check used the normal endpoint and retrieved #9, Blastoise, with both Red/Blue and Yellow groups on XAMPP. It turned online lookups off afterward.
 
 ```sh
 /Applications/XAMPP/xamppfiles/bin/php tests/browser.php \
   'http://127.0.0.1:18920/Live%20Mossbank/' \
-  /private/tmp/poketop-release-031/live.sqlite3 /private/tmp/poketop-release-031/reference-captures 18921 reference-live
+  /private/tmp/poketop-release-040/live.sqlite3 /private/tmp/poketop-release-040/captures 18921 reference-live
 ```
 
 | Reference scene | In-game screenshot |
@@ -149,16 +163,36 @@ The runner verifies the fixture before enabling lookups. The automated fixture s
 | Shared lantern outcome | [Lanternfen stamp](docs/screenshots/lanternfen/lanternfen-ending.png) |
 | Wick | [Firefly Boardwalk](docs/screenshots/lanternfen/wick-boardwalk.png) |
 
-### Verified for 0.3.1
+### Briarwood browser scenario
 
-The unmodified 0.3.0 suite and its three browser modes passed first. For 0.3.1, PHP regression and reference tests, PHP and JavaScript syntax checks, and `git diff --check` passed. The default browser run, both campaign variants, and the fixture shelf scenario passed with Chrome and XAMPP Apache 2.4.56 / PHP 8.2.4 on port 18920. The Chrome runner uses separate windows and targets visible controls so mobile and desktop sessions can be exercised from one test profile.
+In the isolated Apache configuration, duplicate the fixture alias and its two location blocks as `/Briarwood Mossbank/`. Keep the same prepend script for that alias’s reference endpoint and give the alias its own empty disposable save. Run the Chrome modes in sequence.
+
+```sh
+/Applications/XAMPP/xamppfiles/bin/php tests/browser.php \
+  'http://127.0.0.1:18920/Briarwood%20Mossbank/' \
+  /private/tmp/poketop-release-040/briarwood.sqlite3 /private/tmp/poketop-release-040/captures 18921 briarwood
+```
+
+The scenario uses separate browser sessions, the Seed Library clue, regional consent, a delayed crossing, Thimble’s turns, a cached fixture comparison and a live atlas update during the grove’s ending. The runner checks that browser requests stay on the game’s origin in every mode.
+
+| Briarwood scene | In-game screenshot |
+| --- | --- |
+| Pella’s empty doorstep | [Foxglove](docs/screenshots/briarwood/foxglove.png) |
+| Four matched pairs and two extra prints | [Footprint puzzle](docs/screenshots/briarwood/footprint-puzzle.png) |
+| Thimble’s first turn | [Falling-seeds intent](docs/screenshots/briarwood/thimble-intent.png) |
+| The new way home | [Restored arch](docs/screenshots/briarwood/restored-arch.png) |
+| All three regions | [Bellwater atlas](docs/screenshots/briarwood/three-region-atlas.png) |
+
+### Verified for 0.4.0
+
+The unmodified 0.3.1 PHP checks and four browser modes passed. For 0.4.0, PHP regression, reference and Tiled tests, syntax checks and `git diff --check` passed. The default, `campaign-before`, `campaign-after`, `reference` and `briarwood` browser modes passed on macOS with XAMPP Apache 2.4.56 and PHP 8.2.4, Node 24 and Chrome. The server used separate disposable saves on port 18920 with spaces in the URL folders. Chrome ran desktop, phone and tablet viewports with emulated touch, including portrait and landscape. Both Briarwood endings and the competing choices were exercised by the PHP suite, with **Stay by the stream** also played in Chrome. The reference browser tests used a local fixture. A Tiled editor round trip and checks on physical devices over home Wi-Fi with internet disconnected remain manual.
 
 ### Manual device checklist
 
 - Join from a real phone and a second device on the same Wi-Fi, using the invitation’s LAN address, escaped folder and port. Turn off each device’s internet access while keeping the local Wi-Fi connection. Try optional local English read-aloud and listen for the stamp chime with sound enabled.
 - Near a pier, hold a direction through crossing and release it. Check that the explorer waits for a new press on the other shore. Rotate and zoom on both devices. Open the atlas while the other explorer enters and exits the hut.
-- Try the ending you did not choose on a separate disposable table. Verify the lit night boat or glowing snail tracks on both screens, including after refreshing. With the guide elsewhere, try narration, berries and a group roll.
+- Try the ending you did not choose on a separate disposable table. Verify the lit night boat or glowing snail tracks on both screens, including after refreshing. On another disposable table choose **Walk with the seasons** and look for roof lanterns and Mossbank’s seed cart. With the guide elsewhere, try narration, berries and a group roll.
 
 ## Authoring
 
-See [the Bellwater region plan](docs/bellwater.md) for the twelve reserved regions, all 19 links, the Foxglove Lane example, and map and companion authoring.
+See [the Bellwater region plan](docs/bellwater.md) for the twelve reserved regions, all 19 links, the two open regional connections, and the Fernbell Trail Tiled workflow.

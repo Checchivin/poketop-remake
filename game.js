@@ -41,7 +41,13 @@ const para=t=>'<p>'+t+'</p>'
 const note=t=>'<p class="note">'+t+'</p>'
 const small=t=>'<p class="small">'+t+'</p>'
 const dots=(n,on)=>'<div class="dots">'+Array.from({length:n},(_,i)=>'<i class="'+(i<on?'on':'')+'"></i>').join('')+'</div>'
-const change=(el,v)=>{if(el._last!==v){el._last=v;el.innerHTML=v}}
+function change(el,value){
+ if(el._last===value)return
+ const focused=el.contains(document.activeElement)?document.activeElement.dataset.do:null
+ el._last=value
+ el.innerHTML=value
+ if(focused)Array.from(el.querySelectorAll('[data-do]')).find(node=>node.dataset.do===focused)?.focus({preventScroll:true})
+}
 const species=i=>world.species[i][0]
 const sessionName='poketop:'+new URL('.',location.href).pathname
 let key=sessionStorage.getItem(sessionName)||'',newPlayer=true,skin=0,pet=0,links=[],busy=false,connected=true
@@ -154,6 +160,7 @@ function apply(data){
   }
  }
  if(modal==='map')renderAtlas()
+ if(discoveriesChanged||old.briarwood.stage!==state.briarwood.stage)announceBriarwood(old)
  if(modal==='people'&&(rosterChanged||discoveriesChanged))refreshPeople()
  if(lanternProgress){
   canvas.setAttribute('aria-label',mapName(map.id)+'. Tap a floor or path to walk, or use the arrow keys.')
@@ -231,14 +238,14 @@ $('entry').addEventListener('submit',async e=>{
 })
 function hud(){
  const p=me(),q=world.quests[state.step],track=tracking()
- const objective=track==='music'?musicHint():track==='lantern'?lanternHint():q[1]
+ const objective=track==='music'?musicHint():track==='lantern'?lanternHint():track==='briarwood'?briarHint():q[1]
  $('region').textContent=connected?mapName(map.id):'Reconnecting…'
  change($('sound'),icon(enabled?'sound':'mute'))
  $('sound').setAttribute('aria-pressed',String(enabled))
  change($('invite'),icon('party')+(state.code||'Table'))
  change($('profile'),img(p.skin,true,33)+'<span>'+esc(p.name)+'</span>')
  $('chapter').textContent=track==='main'?'MOSSBANK STORY':'SHARED QUEST'
- $('title').textContent=track==='music'?'The Missing Beat':track==='lantern'?lanternTitle:q[0];$('objective').textContent=objective
+ $('title').textContent=track==='music'?'The Missing Beat':track==='lantern'?lanternTitle:track==='briarwood'?briarTitle:q[0];$('objective').textContent=objective
  change($('track'),trackLabel()+icon('arrow'))
  change($('miniQuest'),icon('flag')+objective)
  $('count').textContent=state.players.filter(k=>k.online).length+' online'
@@ -271,7 +278,7 @@ function dialog(id,title,html,keepRoute=false){
  if(!keepRoute)stop()
  modal=id;modalLocal=actor()
  if(window.speechSynthesis)window.speechSynthesis.cancel()
- if(['quest','info','wild','shop','message','group','book','side','practice','board','sol','lantern','boarding','boatHelp'].includes(id)&&reader())html=b('read',icon('sound')+' Read with me','minor')+html
+ if(['quest','info','wild','shop','message','group','book','side','practice','board','sol','lantern','briarwood','boarding','boatHelp','battle'].includes(id)&&reader())html=b('read',icon('sound')+' Read with me','minor')+html
  $('sheet').innerHTML=b('close','×','close')+'<h2 id="heading">'+esc(title)+'</h2>'+html+'<div id="hint" role="status"></div>'
  $('sheet').querySelector('.close').setAttribute('aria-label','Close')
  $('shade').hidden=false;$('shade').scrollTop=0
@@ -300,12 +307,13 @@ function visit(o){
  if(!o||dist(o,me())>1)return
  if(o.kind==='door')return requestPassage(o)
  if(o.id==='ferry')return solDialog()
- if(['nella','marsh_sign','lamps','iona','letter','nest'].includes(o.kind))return openLantern(o)
+ if(o.kind.startsWith('briar_')||o.id==='briar_letter')return openBriar(o)
+ if(['nella','marsh_sign','lamps','iona','nest'].includes(o.kind))return openLantern(o)
  if(o.id===goal()){beats=0;return quest()}
  if(['leader','books','instrument','rhythm'].includes(o.kind))return openSide(o)
  if(o.kind==='board')return openPanel('board')
  if(o.kind==='ferrylog'||o.kind==='cargo')return boatPractice(o)
- if(o.kind==='wild')return dialog('wild','Wild '+o.label,img(o.s,false,100)+para(world.species[o.s][2])+small('Play a rhythm duel to make a friend. Bring their shyness down to zero.')+row(b('start:'+o.id,'Play together','primary'),b('close','Maybe later')))
+ if(o.kind==='wild')return dialog('wild','Wild '+o.label,img(o.s,false,100)+para(world.species[o.s][2])+small(world.catalog[o.s].encounter==='friendly'?'Watch what Thimble will do. Help or talk to light two trust petals.':'Play a rhythm duel to make a friend. Bring their shyness down to zero.')+row(b('start:'+o.id,'Play together','primary'),b('close','Maybe later')))
  if(o.kind==='shop'){
   const n=me().coins
   return dialog('shop','Pip’s Pantry',para('Two berries cost 2 coins. You have '+n+'.')+(n>=2?note('How many coins will you have left?')+row(...[n-1,n-2,n].sort(()=>Math.random()-.5).map(k=>b('buy:'+k,k+' coins'))):small('Make a new friend to earn three coins.')))
@@ -329,18 +337,39 @@ function quest(){
  ]
  dialog('quest',who.label,parts[k])
 }
-function battle(){
+function battle(talk=false){
  const p=me(),a=p.battle
  if(!a)return
+ if(a.mode==='friendly')return friendlyBattle(p,a,talk)
  const correct=a.hp-a.damage,choices=[correct,correct+1,correct?correct-1:2]
  for(let n=0;n<a.turn%3;n++)choices.unshift(choices.pop())
  dialog('battle','Rhythm duel', '<div class="split">'+img(p.lead,false,96)+'<strong>vs.</strong>'+img(a.s,false,96)+'</div>'+
  '<div class="split"><span>'+species(p.lead)+'</span><span>'+species(a.s)+'</span></div>'+
  para('Shyness · '+a.hp+' / '+a.max)+dots(a.max,a.hp)+
  small('Your partner plays '+a.damage+' beat'+(a.damage===1?'':'s')+'. How many dots will be left?')+
- '<p class="big">'+a.prompt+' = ?</p>'+row(...choices.map(n=>b('hit:'+n,n,'gold')))+
- row(b('duel:roll','Roll a die'),p.berries?b('duel:berry','Berry × '+p.berries):'')+
- small('Roll 4+ to remove two dots, otherwise one. A berry removes three.')+row(b('duel:leave','Leave','minor'),state.me===0?b('pauseBattle','Pause table','minor'):''))
+ '<p class="big">'+a.prompt+' = ?</p>'+row(...choices.map(n=>turnButton(a,'hit:'+n,n,'gold')))+
+ row(turnButton(a,'duel:roll','Roll a die'),p.berries?turnButton(a,'duel:berry','Berry × '+p.berries):'')+
+ small('Roll 4+ to remove two dots, otherwise one. A berry removes three.')+row(turnButton(a,'duel:leave','Leave','minor'),state.me===0?b('pauseBattle','Pause table','minor'):''))
+}
+function turnButton(turn,action,text,style='choice'){
+ return '<button type="button" class="'+style+'" data-do="'+action+'" data-id="'+esc(turn.id)+'" data-turn="'+
+  esc(turn.token)+'" data-mode="'+(turn.mode||'rhythm')+'" data-round="'+state.round+'">'+text+'</button>'
+}
+function friendlyBattle(p,a,talk){
+ const falling=a.intent==='seeds'
+ dialog('battle','Help Thimble', '<div class="friendlyPortrait '+a.intent+'" aria-hidden="true">'+img(a.s,false,104)+
+  '<span>'+(falling?'✧':'♪')+'</span></div>'+
+  '<p class="note friendlyIntent">'+(falling?'✧ Seeds are about to fall!':'♪ Thimble is listening.')+'</p>'+
+  '<div class="forestPetals" aria-label="'+a.trust+' of 2 trust petals">'+petalPicture('leaf',a.trust>=1)+petalPicture('sun',a.trust>=2)+'</div>'+
+  small(a.trust+' of 2 trust petals')+
+  (talk?para('What will you say?')+row(
+   turnButton(a,falling?'friendly:help':'friendly:sing',falling?'I can help! · Catch seeds':'I can sing softly · Fill a petal'),
+   turnButton(a,falling?'friendly:wait':'friendly:shout',falling?'I will wait · Watch the seeds':'I can shout · Try a loud call'),
+   b('friendBack','Back','minor')):
+   row(turnButton(a,'duel:guard',falling?'Guard · Catch seeds with a leaf':'Guard · Hold up a leaf'),
+    turnButton(a,'duel:hum',falling?'Skill · Hum the grove tune':'Skill · Hum to light a petal'),
+    b('friendTalk','Talk · Choose a reply')))+
+  row(turnButton(a,'duel:leave','Leave · Stay here','minor'),p.id===0?b('pauseBattle','Pause table','minor'):''))
 }
 let sideObject,demonstrating=false,workDemo=0
 const musicHint=()=>[
@@ -490,7 +519,7 @@ function openPanel(id){
  }
  if(id==='bag'){
   dialog(id,'My bag',note(p.coins+' coins · '+p.berries+' berries · '+p.medals+' medals'+
-   (state.music.stamp?' · Music stamp':'')+(state.lantern.stamp?' · Lanternfen stamp':''))+
+   (state.music.stamp?' · Music stamp':'')+(state.lantern.stamp?' · Lanternfen stamp':'')+(state.briarwood.stamp?' · Briarwood stamp':''))+
    para('Give berries to wild creatures in a rhythm duel. The spring refills up to two for free.')+
    row(b('go:shop','Visit pantry'),b('go:well','Visit spring')))
  }
@@ -505,7 +534,7 @@ function openPanel(id){
    '<h3>The Missing Beat</h3>'+para(musicHint())+clue+drummer+
    (m.stamp?note('Music stamp earned. Story replay lets the band ask for help again. You keep your stamp.'): '')+
    row(b('go:'+musicStop(),'Walk to '+esc(mapName(anywhere(musicStop()).map))))+
-   '<div id="lanternJournal">'+lanternJournal()+'</div>'+
+   '<div id="lanternJournal">'+lanternJournal()+'</div><div id="briarJournal">'+briarJournal()+'</div>'+
    '<h3>Our trail</h3>'+state.events.slice(-10).reverse().map(t=>small(esc(t))).join(''))
  }
  if(id==='gm'&&state.me===0){
@@ -514,6 +543,7 @@ function openPanel(id){
   row(state.check?b('group','View group roll','primary'):b('groupSetup','Start a group roll','primary'))+
   '<h3>The Missing Beat</h3><p class="small" id="guideMusicHint">'+musicHint()+'</p>'+row(b('musicHint','Share this hint'))+
   '<h3>Lantern quest</h3><p class="small" id="guideLanternHint">'+lanternHint()+'</p>'+row(b('lanternHint','Share this clue'))+
+  '<h3>Briarwood</h3><p class="small" id="guideBriarHint">'+esc(briarHint())+'</p>'+row(b('briarHint','Share this Briarwood clue'))+
   '<h3>Tell a story</h3><textarea id="narrate" rows="2" maxlength="160" placeholder="A twig snaps in the woods…">'+esc(state.gmNote)+'</textarea>'+
   row(b('guide','Show everyone','primary'),b('clear','Clear'))+
   '<h3>Wild encounters</h3>'+small('Place a creature close to you. Each explorer can make friends with it once.')+
@@ -528,7 +558,7 @@ function refreshPeople(){
   (q.id===0?' · Guide':'')+'<small>'+esc(mapName(q.map))+' · '+(q.online?'Online':'Away')+' · '+species(q.lead)+'</small></div>'+
   (q.online&&q.id!==state.me?b('follow:'+q.id,'Find','minor'):'')+'</div>').join(''))
 }
-async function action(raw){
+async function action(raw,control={}){
  const [doit,v]=raw.split(':')
  if(doit==='referenceShelf')return openReferenceShelf()
  if(doit.startsWith('ref')&&modal==='reference')return referenceAction(doit,v)
@@ -545,7 +575,7 @@ async function action(raw){
  }
  if(doit==='helpSol')return quest()
  if(doit==='readTicket')return readTicket()
- if(doit==='boardFerry'&&pendingBoard){
+ if((doit==='boardFerry'||doit==='crossRoad')&&pendingBoard){
   const {o,continuing,local}=pendingBoard
   closeSheet()
   return useDoor(o,continuing,local)
@@ -555,6 +585,9 @@ async function action(raw){
   para('Ask your explorer to count the dark lamps in the hut.')+
   (state.me===0?row(b('shareLights','Share with the party','primary')):''))
  if(doit==='shareLights')return act({cmd:'guide',text:'Two of five lamps already glow. Count the dark lamps.'})
+ if(doit==='briarTrack'){closeSheet();return go(anywhere(briarStop()))}
+ if(doit==='briarHint')return act({cmd:'guide',text:briarHint()})
+ if(doit.startsWith('bri')&&modal==='briarwood')return briarAction(doit,v)
  if(doit==='lanternHint')return act({cmd:'guide',text:lanternHint()})
  if(doit==='refreshLantern')return openLantern(byId(lanternContext.id))
  if(doit==='lantern')return submitLantern(v)
@@ -635,9 +668,12 @@ async function action(raw){
   if(r&&!r.hint&&!me().battle)closeSheet()
   return
  }
- if(doit==='hit'||doit==='duel'){
-  if(!me().battle)return
-  let r=await act({cmd:'duel',choice:doit==='hit'?'tap':v,answer:+v,token:me().battle.token})
+ if(doit==='friendTalk'||doit==='friendBack')return battle(doit==='friendTalk')
+ if(doit==='hit'||doit==='duel'||doit==='friendly'){
+  if(!me().battle||!control.turn)return
+  const choice=doit==='hit'?'tap':doit==='friendly'?'talk':v
+  let r=await act({cmd:'duel',choice,answer:doit==='friendly'?v:+v,
+   token:control.turn,id:control.id,mode:control.mode,round:+control.round})
   if(!r||r.hint)return
   if(!me().battle){
    closeSheet()
@@ -645,7 +681,7 @@ async function action(raw){
   }else{tone(600);if(r.die)toast('You rolled a '+r.die+'!')}
   return
  }
- if(doit==='restart'||doit==='gather')return dialog('confirm',doit==='restart'?'Replay the story?':'Gather at camp?',para(doit==='restart'?'Everyone returns to camp. Reset the quests and encounters. Everyone keeps their friends, medals, supplies, stamps and lantern progress.':'All explorers return to camp. Open duels will end.')+row(b('confirm:'+doit,'Confirm','gold'),b('gm','Cancel')))
+ if(doit==='restart'||doit==='gather')return dialog('confirm',doit==='restart'?'Replay the story?':'Gather at camp?',para(doit==='restart'?'Everyone returns to camp. Reset the quests and encounters. Everyone keeps their friends, medals, supplies, stamps and Lanternfen and Briarwood progress.':'All explorers return to camp. Open duels will end.')+row(b('confirm:'+doit,'Confirm','gold'),b('gm','Cancel')))
  if(['confirm','pause','pauseBattle','guide','clear','level','grant','spawn'].includes(doit)){
   const cmd=doit==='confirm'?v:doit==='clear'?'guide':doit==='pauseBattle'?'pause':doit
   let r=await act({cmd,s:+v,value:+v,text:doit==='guide'?$('narrate').value:''})
@@ -659,7 +695,7 @@ async function action(raw){
 }
 document.addEventListener('click',e=>{
  const btn=e.target.closest('[data-do]')
- if(btn&&state)action(btn.dataset.do)
+ if(btn&&state)action(btn.dataset.do,btn.dataset)
 })
 window.speechSynthesis?.addEventListener('voiceschanged',()=>{
  if(modal==='heart')refreshFieldGuide()

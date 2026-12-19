@@ -1,6 +1,6 @@
 # Bellwater · The Roads That Forgot Their Names
 
-Release 0.3.0 opens Mossbank Valley and Lanternfen. The Bell Ferry is the first of 19 planned connections between regions. The walks inside Lanternfen and the cottage doors connect maps within their regions.
+Release 0.4.0 opens Briarwood. Two of the 19 planned regional connections are now playable. The living arch is a shortcut within the Mossbank–Briarwood connection. The local trails and cottage doors connect maps within their regions.
 
 | No. | Region | Stable ID |
 | --- | --- | --- |
@@ -19,22 +19,41 @@ Release 0.3.0 opens Mossbank Valley and Lanternfen. The Bell Ferry is the first 
 
 | Mode | Reserved connections |
 | --- | --- |
-| Road | 01–03, 01–04, 01–05, 02–10, 02–08, 03–04, 03–07 |
+| Road | **01–03 open**, 01–04, 01–05, 02–10, 02–08, 03–04, 03–07 |
 | Ferry | **01–02 open**, 02–06, 05–12, 06–11, 08–11, 10–06, 11–12 |
 | Tunnel | 04–07, 05–08 |
 | Sky lift | 04–09, 07–09, 09–10 |
 
-## Add Foxglove Lane when Briarwood is playable
+## Foxglove Lane and the living arch
 
-1. Add `briarwood.json` to `world.json` under `regionFiles`. Give the region its reserved ID and number. Copy the structure of `lanternfen.json` and author a playable arrival map. Provide a lowercase-letter ID, name, `type`, `theme`, rectangular collision grid, objects, doors, and an explicit reachable `entry`. The region’s `hub` is the arrival map. If the region has a discovery, store its key in the region definition and chart it after discovery.
-2. Add a `kind: "door"`, `mode: "road"` exit in Mossbank using a unique ID such as `foxglove_lane`. Give it its own marked trigger, destination `to`, safe arrival tile `land`, facing `face`, and `reverse: "foxglove_return"`. Author `foxglove_return` in Briarwood with `reverse: "foxglove_lane"` and a separate, walkable landing in Mossbank. Walk the approaches from all eight starts and walk home from the new recovery entry.
-3. Give the route and the new map a local art treatment in the Canvas renderer. Add the playable region to the atlas illustration, with its actual working links and labels. Run the world checks with the new map IDs, then verify the main quest, Find, the journal, and the pantry shortcut from the new arrival map.
+`world.json` loads `briarwood.json` after Lanternfen. Region 03 uses `briarwood` for its ID and discovery flag and `foxglove` for its hub. Foxglove Lane pairs `foxglove_lane` with `foxglove_return`. The trail continues through Fernbell Trail and on to the Walking Grove. It also provides the return route before the arch opens. Hollow Oak, Nestbridge, the full dungeons and Coppercrags remain plans.
 
-Use the same pairing for two exits between the same maps. The route planner compares how far players must walk to each trigger and from each landing. A gated link needs matching `unlock` keys on both ends and a matching rule on the server and client. Lanternfen’s gates use `g` for a tile that becomes walkable with the Lanternfen stamp.
+Each connection uses two `kind: "door"` exits with matching `mode`, reciprocal `reverse` IDs, distinct triggers, a safe `land` tile and arrival `face`. Road crossings between regions ask for consent, and local trails use ordinary walking. The route planner compares walking distance to triggers and from landings. Leave a safe main trail independent of shortcuts.
+
+The server publishes the tile-to-condition table with the map data. Lanternfen’s `g` tiles use `lantern`, the arch’s `a` tiles use `briarwood_arch`, and the grove bridge’s `b` tiles use `briarwood_bridge`. The arch opens with either Briarwood ending. Only **Stay by the stream** opens the bridge, and the southern trail remains available. Each gated exit declares the same `unlock` key as its trigger tile. If you add a condition, update the state-to-condition mapping in PHP and JavaScript and test the combinations with other unlocks.
+
+## Edit Fernbell Trail in Tiled
+
+Open `tiled/fernbell.tmj` in Tiled. Keep the map finite and orthogonal with 24 × 24 pixel tiles. Keep the embedded tileset linked to `fernbell-tiles.png`. Its six tiles from left to right are tree, grass, path, water, obstruction and spawn marker. Use one uncompressed integer tile layer named **Terrain**, followed by a point object layer named **Anchors**. A blank tile blocks walking.
+
+Move anchors with Snap to Grid and keep their stable names. Names correspond to object or exit IDs in `briarwood.json`. `entry` is the recovery tile and the arrival from Foxglove. `grove_arrival` is the arrival from the Walking Grove. The map supplies anchor coordinates and terrain. Keep dialogue, encounter data, exit pairs and other story fields in the regional JSON. Save the JSON map as `tiled/fernbell.tmj`, or use **File → Export As** and choose the Tiled JSON map format. Choose CSV tile encoding with no compression if prompted. The converter uses the tileset’s `firstgid`, rejects tile transforms, and reports unsupported layers, offsets and misplaced points. [Tiled JSON map format](https://doc.mapeditor.org/en/stable/reference/json-map-format/) · [Global tile IDs](https://doc.mapeditor.org/en/stable/reference/global-tile-ids/)
+
+From the checkout root, regenerate and verify the committed layout. Use XAMPP’s PHP path on Mac if PHP is absent from your shell.
+
+```sh
+php tiled/convert.php --write
+php tiled/convert.php --check
+php tests/tiled.php
+php tests/regression.php
+```
+
+Review and commit changes to the source and generated JSON together. The converter validates the source before replacing the generated file. The game loads only `tiled/fernbell.generated.json` and merges coordinates by anchor ID. Players need no editor or build step. Foxglove and the Walking Grove are hand-authored.
+
+The pilot verifies deterministic exports, moved points, malformed input, and live integration programmatically. Drawing the terrain and moving markers together can help with a larger region. Metadata by stable ID keeps story review readable, at the cost of regenerating a second file whenever the layout changes. For Coppercrags, use this approach for one large terrain map with many landmarks first. Keep quest and travel metadata in regional JSON. An editor round trip remains to be checked.
 
 ## Maps, companions and saves
 
-- Mossbank’s exterior and cottages live in `world.json`. Its six house `anchor` tuples set their drawn locations and roof palettes. A room exit is marked `e`. `.`, `,`, `-`, `=`, `r`, `s`, `e`, and `+` are walkable. `#`, `x`, and `~` block walking. Reserve clear `+` tiles for indoor guide spawns. Give furniture and signs a walkable approach.
+- Mossbank’s exterior and cottages live in `world.json`. Its six house `anchor` tuples set their drawn locations and roof palettes. A room exit is marked `e`. `.`, `,`, `-`, `=`, `r`, `s`, `e`, and `+` are walkable. `#`, `x`, `~`, and `T` block walking. Reserve clear `+` tiles for indoor guide spawns. Give furniture and signs a walkable approach.
 - Exterior or interior classification chooses framing and spawn rules. The art theme chooses scenery. Draw repeatable terrain and fixtures into the scenery cache. Draw stateful signs, gate lights and dedications over the cache, using the shared snapshot.
-- Put story objects in the map, companion definitions in the catalog, and personal first meetings in the save. Keep existing species indices stable. A new region can append entries through `companions`. Each entry has a stable key, a species tuple, a habitat and a hint. Place an encounter with `speciesKey` to resolve it to the current numeric index. Exercise its field, portrait, duel and follower artwork.
+- Put story objects in the map, companion definitions in the catalog, and personal first meetings in the save. Keep existing species indices stable. A new region can append entries through `companions`. Each entry has a stable key, a species tuple, a habitat and a hint. Place an encounter with `speciesKey` to resolve it to the current numeric index. Exercise its field, portrait, encounter and follower artwork. Set `encounter: "friendly"` on a species that uses personal intent and trust turns. Encounters default to the original rhythm mode.
 - Exits and quests use confirmed actor position, map, round and location counter. Put shared mutations inside the existing SQLite transaction. Keep the world definition outside the save and state poll. Make data migrations repeatable and preserve valid coordinates.

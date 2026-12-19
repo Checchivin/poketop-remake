@@ -10,7 +10,7 @@
     "TT.,,,,,...........T---...T.....~~~~........~~~~~~~.TT",
     "TTTT..T.---------------TFFFFTT..~~~~.......~~~~~~~~~TT",
     "TT.T....-X-------------T...T....~~~~T.T.---~~~~~~~~~TT",
-    "TT.....T---.......T.---T........~~~~.,,,--=X==~~~~~~TT",
+    "TT.a...T---.......T.---T........~~~~.,,,--=X==~~~~~~TT",
     "TT......--,,,.T.T...---.HHHHH...~~~~.,,,---~~~~~~~~~TT",
     "TT......--,,,.HHHHH.---.HHHHHT..~~~~T,,,---~~~~~~~~~TT",
     "TT..TT..--,,,.HHHHH.---.HHHHH...~~~~.,,,---.~~~~~~~.TT",
@@ -211,6 +211,21 @@
       "y": 5,
       "label": "Luma",
       "s": 8
+    },
+    {
+      "id": "foxglove_sign",
+      "kind": "briar_sign",
+      "label": "Westbound sign",
+      "x": 5,
+      "y": 19
+    },
+    {
+      "id": "briar_cart",
+      "kind": "briar_stall",
+      "label": "Traveling seed cart",
+      "x": 15,
+      "y": 19,
+      "show": "seasons"
     }
   ],
   "quests": [
@@ -289,7 +304,7 @@
       18
     ]
   ],
-  "version": "0.3.1",
+  "version": "0.4.0",
   "outdoors": "mossbank",
   "doors": [
     {
@@ -426,6 +441,37 @@
       "mode": "ferry",
       "reverse": "bell_return",
       "face": "E"
+    },
+    {
+      "id": "foxglove_lane",
+      "label": "Foxglove Lane",
+      "kind": "door",
+      "mode": "road",
+      "to": "foxglove",
+      "reverse": "foxglove_return",
+      "face": "W",
+      "x": 3,
+      "y": 18,
+      "land": [
+        26,
+        12
+      ]
+    },
+    {
+      "id": "briar_arch_out",
+      "label": "Living arch to the grove",
+      "kind": "door",
+      "mode": "road",
+      "to": "driftgrove",
+      "reverse": "briar_arch_home",
+      "face": "E",
+      "x": 3,
+      "y": 10,
+      "land": [
+        4,
+        10
+      ],
+      "unlock": "briarwood_arch"
     }
   ],
   "rooms": {
@@ -671,6 +717,13 @@
           "x": 5,
           "y": 1,
           "label": "Leaf books"
+        },
+        {
+          "id": "pressed_leaf",
+          "kind": "briar_leaf",
+          "label": "Pressed leaf",
+          "x": 7,
+          "y": 1
         }
       ],
       "doors": [
@@ -750,7 +803,8 @@
     "hub": "mossbank"
   },
   "regionFiles": [
-    "lanternfen.json"
+    "lanternfen.json",
+    "briarwood.json"
   ],
   "catalog": [
     {

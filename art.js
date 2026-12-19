@@ -29,6 +29,7 @@ function trainer(g,x,y,i,face='S',step=0){
  pixels(g,x-8,y-22-(step%2),[...top,...mid,...body,...feet],pal,face==='W')
 }
 function critter(g,x,y,i,bounce=0){
+ if(world.catalog[i]?.key==='thimble'){thimbleSprite(g,x,y,bounce);return}
  if(world.catalog[i]?.key==='wick'){
   const h=Math.max(0,bounce-1)
   shadow(g,x,y,8)
@@ -156,6 +157,11 @@ function scenery(w){
 function drawObject(g,o,x,y,t){
  const b=(i,j,w,h,c)=>box(g,x+i,y+j,w,h,c)
  shadow(g,x,y)
+ if(o.kind.startsWith('briar_')){forestObject(g,o,x,y);return}
+ if(o.unlock==='briarwood_arch'){forestArch(g,x,y,true,t);return}
+ if(o.mode==='road'&&(world.maps[o.map].region==='briarwood'||world.maps[o.to].region==='briarwood')){
+  forestPost(g,x,y);return
+ }
  switch(o.kind==='story'||o.kind==='sign'?o.id:o.kind){
  case 'scout': case 'ferry':trainer(g,x,y,o.s);break
  case 'log':
@@ -199,6 +205,8 @@ function drawObject(g,o,x,y,t){
    const offset=Math.round(3*Math.sin(t/2100))
    oval(g,x+offset-3,y-8,8,5,'#ffdb7544')
    critter(g,x+offset,y,o.s,1)
+  }else if(world.catalog[o.s]?.key==='thimble'){
+   critter(g,x+Math.round(Math.sin(t/950)*2),y,o.s,Math.round(1+Math.sin(t/560)))
   }else critter(g,x,y,o.s,Math.round(1+Math.sin(t/270+x*.03)))
   break
  }

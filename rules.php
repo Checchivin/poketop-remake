@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/locations.php';
 require_once __DIR__.'/lantern.php';
+require_once __DIR__.'/briarwood.php';
 
 // Mossbank Valley. A single request owns its snapshot until the transaction ends.
 final class GameError extends RuntimeException {}
@@ -22,7 +23,7 @@ function initial_table(): array {
             'paused'=>false,'events'=>[], 'extras'=>[], 'round'=>1, 'gmNote'=>'',
             'level'=>5, 'revision'=>0, 'check'=>null,
             'schema'=>SAVE_SCHEMA, 'music'=>music_state(),
-            'discoveries'=>initial_discoveries(), 'lantern'=>lantern_state()];
+            'discoveries'=>initial_discoveries(), 'lantern'=>lantern_state(), 'briarwood'=>briarwood_state()];
 }
 function record_event(array &$t, string $line): void {
     $t['events'][]=$line;
@@ -75,7 +76,7 @@ function login_player(array &$t, array $a, array $w): int {
 }
 function snapshot(array $t, int $uid, float $now): array {
     $output=array_intersect_key($t,array_flip(['code','step','paused','events','extras',
-        'round','gmNote','level','revision','check','music','discoveries','lantern']));
+        'round','gmNote','level','revision','check','music','discoveries','lantern','briarwood']));
     $output['me']=$uid;
     if($uid!==0) unset($output['code']);
     $output['players']=[];
@@ -108,7 +109,7 @@ function spawn_friend(array &$t,array $w,int $s): void {
     $best=null;
     $distance=PHP_INT_MAX;
     if(count($t['extras'])<20){
-        foreach(reachable($map,[$p['x'],$p['y']],$t['lantern']['stamp']) as [$x,$y]){
+        foreach(reachable($map,[$p['x'],$p['y']],travel_unlocks($t)) as [$x,$y]){
             $r=abs($p['x']-$x)+abs($p['y']-$y);
             if($r>=$distance || isset($used["$x,$y"])) continue;
             if($outside && (!str_contains('.,+',$map['grid'][$y][$x]) || $r>8)) continue;
@@ -182,12 +183,48 @@ function next_turn(array &$b,int $level): void {
     $b['prompt']=$b['hp'].' − '.$b['damage'];
     $b['token']=bin2hex(random_bytes(5));
 }
+function finish_friendship(array &$t,array &$p,array $b,array $w): array {
+    $s=$b['s'];
+    $p['coins']+=3;
+    if(!in_array($s,$p['team'],true)){
+        $p['team'][]=$s;
+        remember_friend($p,$w,$s,'wild',$b['map'],$b['id']);
+    }
+    $p['met'][]=$b['id'];
+    $p['battle']=null;
+    record_event($t,$p['name'].' befriended '.$w['species'][$s][0].' and found 3 coins!');
+    return ['friend'=>$s];
+}
+function friendly_turn(array &$t,array &$p,array $a,array $w,array $battle): array {
+    $intent=$battle['intent'];
+    $choice=$a['choice'] ?? null;
+    $answer=$a['answer'] ?? null;
+    need(in_array($choice,['guard','hum','talk'],true),'Choose Guard, Skill, Talk, or Leave.');
+    if($choice==='talk'){
+        need(in_array($answer,$intent==='seeds'?['help','wait']:['sing','shout'],true),'Choose a reply for this moment.');
+    }
+    $helped=$intent==='seeds'?$choice==='guard'||($choice==='talk' && $answer==='help'):
+        $choice==='hum'||($choice==='talk' && $answer==='sing');
+    if(!$helped)return ['hint'=>$intent==='seeds'?'Seeds are falling. Hold up a leaf or offer to help.':'Thimble is listening. Try a soft song.'];
+    $message=$intent==='seeds'?'The leaf caught the seeds. One trust petal lit up!':
+        ($choice==='talk'?'Thimble listened to your soft song. Its ears perked up!':
+            $w['species'][$p['lead']][0].' hummed. Thimble’s ears perked up!');
+    $battle['trust']++;
+    if($battle['trust']===2)return finish_friendship($t,$p,$battle,$w)+['message'=>$message];
+    $battle['intent']=$intent==='seeds'?'listen':'seeds';
+    $battle['token']=bin2hex(random_bytes(5));
+    $p['battle']=$battle;
+    return ['message'=>$message];
+}
 function duel(array &$t,array &$p,array $a,array $w): array {
     $b=$p['battle'];
-    need($b && $b['token']===($a['token'] ?? null),'That turn has ended.');
+    $mode=$b['mode'] ?? 'rhythm';
+    need($b && $b['id']===($a['id'] ?? null) && $mode===($a['mode'] ?? null) &&
+        $b['token']===($a['token'] ?? null),'That turn has ended.');
+    if(($a['choice'] ?? null)==='leave'){ $p['battle']=null; return []; }
+    if($mode==='friendly')return friendly_turn($t,$p,$a,$w,$b);
     $result=[];
     switch($a['choice'] ?? ''){
-        case 'leave': $p['battle']=null; return [];
         case 'tap':
             if(($a['answer'] ?? null)!==$b['hp']-$b['damage']) return ['hint'=>'Try counting back on the dots. No turn lost!'];
             $b['hp']-=$b['damage']; break;
@@ -199,20 +236,10 @@ function duel(array &$t,array &$p,array $a,array $w): array {
             $b['hp']-=($result['die']>=4?2:1); break;
         default: throw new GameError('Choose a move.',409);
     }
-    if($b['hp']<=0){
-        $s=$b['s']; $p['coins']+=3;
-        if(!in_array($s,$p['team'],true)){
-            $p['team'][]=$s;
-            remember_friend($p,$w,$s,'wild',$b['map'],$b['id']);
-        }
-        $p['met'][]=$b['id']; $p['battle']=null;
-        record_event($t,$p['name'].' befriended '.$w['species'][$s][0].' and found 3 coins!');
-        $result['friend']=$s;
-    } else {
-        $b['turn']++;
-        next_turn($b,$t['level']);
-        $p['battle']=$b;
-    }
+    if($b['hp']<=0)return $result+finish_friendship($t,$p,$b,$w);
+    $b['turn']++;
+    next_turn($b,$t['level']);
+    $p['battle']=$b;
     return $result;
 }
 function quest_step(array &$t,int $uid,array $a,array $w): array {
@@ -309,7 +336,7 @@ function action(array &$t, int $uid, array $a, array $w,float $now): array {
         $dirs=['N'=>[0,-1],'E'=>[1,0],'S'=>[0,1],'W'=>[-1,0]];
         need(is_string($d) && isset($dirs[$d]),'Choose a direction.');
         $x=$p['x']+$dirs[$d][0]; $y=$p['y']+$dirs[$d][1];
-        need(walkable($map,$x,$y,$t['lantern']['stamp']),'The path is blocked.');
+        need(walkable($map,$x,$y,travel_unlocks($t)),'The path is blocked.');
         place($p,$p['map'],[$x,$y],$d);
         $p['_moved']=$now;
         return [];
@@ -325,20 +352,29 @@ function action(array &$t, int $uid, array $a, array $w,float $now): array {
         $result=quest_step($t,$uid,$a,$w);
     } elseif($cmd==='lantern'){
         $result=lantern_action($t,$p,$obj,$a);
+    } elseif($cmd==='briarwood'){
+        $result=briarwood_action($t,$p,$obj,$a,$w);
     } elseif($cmd==='music'){
         $result=music_action($t,$p,$obj,$a);
     } else {
         need($cmd==='visit','Choose a different action.');
-        $result=visit_object($t,$p,$obj,$a);
+        $result=visit_object($t,$p,$obj,$a,$w);
     }
     if(!isset($result['hint'])) $p['loc']++;
     return $result;
 }
-function visit_object(array &$t, array &$p, array $obj, array $a): array {
+function visit_object(array &$t, array &$p, array $obj, array $a, array $w): array {
     if($obj['kind']==='wild'){
         need(!in_array($obj['id'],$p['met'],true),'That friend is already on your team.');
-        $b=['id'=>$obj['id'],'s'=>$obj['s'],'hp'=>$t['level'],'max'=>$t['level'],'turn'=>1,'map'=>$p['map']];
-        next_turn($b,$t['level']); $p['battle']=$b;
+        $mode=$w['catalog'][$obj['s']]['encounter'] ?? 'rhythm';
+        $battle=['id'=>$obj['id'],'s'=>$obj['s'],'map'=>$p['map'],'mode'=>$mode];
+        if($mode==='friendly'){
+            $battle+=['trust'=>0,'intent'=>'seeds','token'=>bin2hex(random_bytes(5))];
+        }else{
+            $battle+=['hp'=>$t['level'],'max'=>$t['level'],'turn'=>1];
+            next_turn($battle,$t['level']);
+        }
+        $p['battle']=$battle;
         return [];
     }
     if($obj['kind']==='well'){

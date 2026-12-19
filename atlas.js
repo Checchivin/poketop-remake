@@ -1,5 +1,5 @@
 let atlasView='here',atlasRegion=null
-const trackOptions={main:'Mossbank story',music:'The Missing Beat',lantern:'Lantern quest'}
+const trackOptions={main:'Mossbank story',music:'The Missing Beat',lantern:'Lantern quest',briarwood:'Briarwood'}
 function trackingKey(){return sessionName+':track:'+me().id+':'+me().name}
 function tracking(){
  const value=localStorage.getItem(trackingKey())
@@ -7,7 +7,7 @@ function tracking(){
 }
 function trackedPoint(){
  const mode=tracking()
- return anywhere(mode==='lantern'?lanternStop():mode==='music'?musicStop():goal())
+ return anywhere(mode==='briarwood'?briarStop():mode==='lantern'?lanternStop():mode==='music'?musicStop():goal())
 }
 function trackLabel(point=trackedPoint()){
  if(!point)return 'Explore map'
@@ -31,6 +31,9 @@ function renderAtlas(){
  const regions=knownRegions()
  const region=world.regions[atlasRegion]
  const here=atlasView==='here'
+ const west=state.briarwood.stamp?'The grove is restored. The living arch is open.':
+  state.discoveries.briarwood?'Foxglove Lane leads west to Briarwood.':
+   state.discoveries.briarwoodRumor?'The west sign says “Foxglove. Follow the bells.”':'A sign points west through Rustle Woods.'
  change($('atlasTabs'),['here','region','world'].map((id,i)=>'<button data-do="atlas:'+id+'" aria-pressed="'+
   (atlasView===id)+'">'+['Here','Region','World'][i]+'</button>').join(''))
  const onRoute=journey&&destination(journey)
@@ -47,16 +50,17 @@ function renderAtlas(){
    '<div class="trail">'+active().map(o=>b('go:'+o.id,(o.kind==='wild'?img(o.s,false,28):'')+esc(mapLabel(o)),
     o.id===tracked?.id?'gold':'choice')).join('')+'</div>'
  }else{
-  const caption=atlasView==='world'?'Known Bellwater shores':region.name
+  const caption=atlasView==='world'?'Known regions of Bellwater':region.name
   content='<canvas id="atlasArt" width="452" height="226" aria-label="'+esc(caption)+'"></canvas>'+
    (atlasView==='world'?
     '<div class="atlasPlaces">'+regions.map(r=>b('regionAtlas:'+r.id,'<strong>'+r.number+'</strong> '+esc(r.name),'choice')).join('')+'</div>'+
-    para(state.discoveries.lanternfen?'The blue dots trace the Bell Ferry.':state.discoveries.ticket?'The ticket hints at a landing in the fog.':'A boat waits by the river.'):
+    para(state.discoveries.lanternfen?'The blue dots trace the Bell Ferry.':state.discoveries.ticket?'The ticket hints at a landing in the fog.':'A boat waits by the river.')+small(west):
     '<h3>'+region.number+' · '+esc(region.name)+'</h3>'+
     (region.id==='mossbank_valley'?small('Rustle Woods · Reedwater · Star Hill'):'')+
     '<div class="trail">'+Object.values(world.maps).filter(m=>m.region===region.id).map(m=>
      m.id===map.id?'<span class="atlasHere">'+esc(mapName(m.id))+' · Here</span>':
       b('toMap:'+m.id,esc(mapName(m.id)))).join('')+'</div>')+
+   (state.briarwood.stamp?note('✦ Briarwood stamp · '+esc(pathNames[state.briarwood.choice])+'. Living arch open.'):'')+
    (state.lantern.stamp?note('✦ Lanternfen stamp · '+esc(dedicationName()+' aglow.')+' Lantern path open.'): '')
  }
  change($('atlasContent'),content)
@@ -69,6 +73,7 @@ function drawMap(){
  m.width=bg.width;m.height=bg.height
  g.drawImage(bg,0,0)
  lanternScenery(g,map,0)
+ forestOverlay(g,map,0)
  const point=trackedPoint(),mark=point?.map===map.id?point:nextDoor(point)
  for(const o of active()){
   const x=o.x*24+12,y=o.y*24+12,r=map.type==='exterior'?10:4
@@ -84,7 +89,7 @@ function animateAtlas(t){
 }
 function paintAtlas(t){
  const c=$('atlasArt'),g=c.getContext('2d'),water='#c8e2d7',pen='#725c43'
- const fan=atlasView==='world',marsh=atlasRegion==='lanternfen',seen=state.discoveries.lanternfen
+ const fan=atlasView==='world',marsh=atlasRegion==='lanternfen',seen=state.discoveries.lanternfen,west=state.discoveries.briarwood
  const island=(x,y,a,b,light)=>{
   g.save()
   g.translate(x,y);g.scale(a/100,b/100)
@@ -123,18 +128,49 @@ function paintAtlas(t){
   box(g,x+d,y,12,1,'#a2c9bc');box(g,x+2+d,y+2,7,1,'#e1f0d9')
  }
  if(fan){
-  island(seen?118:198,105,108,105,'#dce1a3')
-  if(seen){
-   island(334,107,95,102,'#c7d2a0')
-   g.beginPath();g.setLineDash([3,7]);g.lineWidth=3;g.strokeStyle='#407f9a'
-   g.moveTo(194,112);g.quadraticCurveTo(231,145,263,114);g.stroke();g.setLineDash([])
-   box(g,222,127,12,4,'#447b8b');box(g,224,123,7,4,'#f4ce89')
-   reedmark(286,91);reedmark(376,70);reedmark(349,153)
-   marker(335,76,'02');caption(336,112,'Lanternfen','Bell Ferry landing')
+  const x=west?224:seen?118:205
+  island(x,105,west?73:108,101,'#dce1a3')
+  if(west){
+   island(78,114,69,99,'#aeca89')
+   g.beginPath();g.setLineDash([7,4]);g.lineWidth=3;g.strokeStyle='#547b51'
+   g.moveTo(121,120);g.lineTo(138,128);g.lineTo(161,115);g.stroke();g.setLineDash([])
+   oval(g,142,122,4,2,'#547b51')
+   if(state.briarwood.stamp){
+    g.beginPath();g.setLineDash([3,6]);g.lineWidth=2;g.strokeStyle='#9a5e80'
+    g.moveTo(111,149);g.quadraticCurveTo(140,165,163,139);g.stroke();g.setLineDash([])
+   }
+   grove(36,133,'#628352');grove(64,152,'#628352')
+   marker(79,87,'03');caption(80,114,'Briarwood',state.briarwood.stamp?'Arch open':'Foxglove Lane')
+  }else{
+   const rumor=state.discoveries.briarwoodRumor
+   g.strokeStyle='#83956f';g.lineWidth=2;g.setLineDash([3,4]);g.beginPath()
+   g.moveTo(x-(rumor?120:97),108);g.lineTo(x-68,112);g.stroke();g.setLineDash([])
+   oval(g,x-(rumor?122:99),108,4,2,'#63835f')
+   if(rumor)caption(x-115,135,'Foxglove?')
   }
-  const x=seen?118:198
-  grove(x-52,77,'#829064');grove(x+48,83,'#829064');grove(x-21,150,'#829064')
-  marker(x,72,'01');caption(x,110,'Mossbank Valley','⌂ Home')
+  if(seen){
+   const mx=west?377:334
+   island(mx,107,west?62:95,102,'#c7d2a0')
+   const from=west?x+61:194,end=west?mx-49:263
+   g.beginPath();g.setLineDash([3,7]);g.lineWidth=3;g.strokeStyle='#407f9a'
+   g.moveTo(from,112);g.quadraticCurveTo((from+end)/2,151,end,114);g.stroke();g.setLineDash([])
+   box(g,(from+end)/2-5,126,10,4,'#447b8b')
+   reedmark(mx-36,91);reedmark(mx+27,70);reedmark(mx+12,153)
+   marker(mx,76,'02');caption(mx,112,'Lanternfen','Bell Ferry')
+  }
+  grove(x-52,77,'#829064');grove(x+30,83,'#829064');grove(x-21,150,'#829064')
+  marker(x,72,'01');caption(x,110,west?'Mossbank':'Mossbank Valley','⌂ Home')
+ }else if(atlasRegion==='briarwood'){
+  island(220,106,201,105,'#b9ce91')
+  grove(61,76,'#698b66');grove(171,152,'#698b66');grove(325,67,'#698b66')
+  g.strokeStyle='#76704d';g.lineWidth=4;g.beginPath();g.moveTo(80,112);g.lineTo(122,102);g.lineTo(219,133)
+  g.lineTo(275,105);g.lineTo(344,112);g.stroke()
+  if(state.briarwood.stamp){
+   g.setLineDash([4,5]);g.strokeStyle='#8d5982';g.beginPath();g.moveTo(345,112);g.lineTo(390,146);g.stroke();g.setLineDash([])
+   caption(357,172,'Living arch')
+  }
+  marker(80,112,'1');marker(219,133,'2');marker(344,112,'3')
+  caption(85,149,'Foxglove');caption(221,101,'Fernbell Trail');caption(344,90,'Walking Grove')
  }else if(marsh){
   island(221,112,201,113,'#c4d39c')
   g.strokeStyle='#81694d';g.lineWidth=6;g.lineCap='round';g.beginPath();g.moveTo(85,132)

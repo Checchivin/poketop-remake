@@ -83,7 +83,7 @@ foreach(['nest','boat','race'] as $dedication){
         send($db,$a,['cmd'=>'visit','id'=>'wick']);
         rejected($db,$a,actor_request($db,$a,['cmd'=>'door','id'=>'enter_lamphut']),'encounter');
         while($battle=public_state($db,$a)['players'][0]['battle']){
-            send($db,$a,['cmd'=>'duel','choice'=>'tap','answer'=>$battle['hp']-$battle['damage'],'token'=>$battle['token']]);
+            send($db,$a,turn_action($battle,'tap',$battle['hp']-$battle['damage']));
         }
         send($db,$a,['cmd'=>'partner','s'=>9]);
         assert_that(public_state($db,$a)['players'][0]['firstMeetings']->wick['map']==='boardwalk','Wick’s first meeting was lost.');
@@ -129,7 +129,7 @@ foreach(['nest','boat','race'] as $dedication){
         near_object($db,0,'boardwalk','wick');
         send($db,$a,['cmd'=>'visit','id'=>'wick']);
         while($battle=public_state($db,$a)['players'][0]['battle']){
-            send($db,$a,['cmd'=>'duel','choice'=>'tap','answer'=>$battle['hp']-$battle['damage'],'token'=>$battle['token']]);
+            send($db,$a,turn_action($battle,'tap',$battle['hp']-$battle['damage']));
         }
     }
     crossing($db,$a,0,'boardwalk','light_to_dock');
@@ -151,7 +151,7 @@ echo "PASS both solo/cooperative lantern runs, crossings, races, Wick, shortcuts
 
 [$a,$b]=launch_table($db);
 $t=read_table($db);$t['schema']=2;$t['music']=music_state(true,3);$t['step']=6;
-unset($t['discoveries'],$t['lantern']);
+unset($t['discoveries'],$t['lantern'],$t['briarwood']);
 place($t['players'][0],'music',[6,7],'N');
 place($t['players'][1],'missingroom',[0,0],'S');
 $t['players'][0]['battle']=['id'=>'gm0','s'=>6,'hp'=>5,'max'=>5,'damage'=>1,'turn'=>1,'prompt'=>'5 − 1','token'=>'legacy','map'=>'music'];
@@ -169,7 +169,7 @@ assert_that(read_table($db)===$migrated,'A second schema 2 migration changed the
 echo "PASS schema 2 recent-session migration, cottage save, active duel and music performance history\n";
 
 $unfinished=read_table($db);
-$unfinished['discoveries']=['ticket'=>true,'lanternfen'=>true,'reedcross'=>true];
+$unfinished['discoveries']=['ticket'=>true,'lanternfen'=>true,'reedcross'=>true]+initial_discoveries();
 $unfinished['lantern']['stage']=2;$unfinished['lantern']['namedBy']='Explorer 1';
 write_table($db,$unfinished);
 send($db,$a,['cmd'=>'restart']);
