@@ -4,7 +4,19 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="28c9ea1f-8e1d-425a-969a-ea7c59a30222" name="Changes" comment="" />
+    <list default="true" id="28c9ea1f-8e1d-425a-969a-ea7c59a30222" name="Changes" comment="">
+      <change beforePath="$PROJECT_DIR$/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/README.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/api.php" beforeDir="false" afterPath="$PROJECT_DIR$/api.php" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/check.php" beforeDir="false" afterPath="$PROJECT_DIR$/check.php" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/game.js" beforeDir="false" afterPath="$PROJECT_DIR$/game.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/index.html" beforeDir="false" afterPath="$PROJECT_DIR$/index.html" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/reference-record.php" beforeDir="false" afterPath="$PROJECT_DIR$/reference-record.php" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/storage.php" beforeDir="false" afterPath="$PROJECT_DIR$/storage.php" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tests/browser.php" beforeDir="false" afterPath="$PROJECT_DIR$/tests/browser.php" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tests/tiled.php" beforeDir="false" afterPath="$PROJECT_DIR$/tests/tiled.php" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tiled/convert.php" beforeDir="false" afterPath="$PROJECT_DIR$/tiled/convert.php" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/world.json" beforeDir="false" afterPath="$PROJECT_DIR$/world.json" afterDir="false" />
+    </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
     <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
@@ -14,8 +26,11 @@
     <execution />
   </component>
   <component name="EmbeddingIndexingInfo">
-    <option name="cachedIndexableFilesCount" value="19" />
+    <option name="cachedIndexableFilesCount" value="16" />
     <option name="fileBasedEmbeddingIndicesEnabled" value="true" />
+  </component>
+  <component name="Git.Settings">
+    <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
   </component>
   <component name="McpProjectServerCommands">
     <commands />
@@ -37,8 +52,10 @@
     "RunOnceActivity.MCP Project settings loaded": "true",
     "RunOnceActivity.ShowReadmeOnStart": "true",
     "RunOnceActivity.TerminalTabsStorage.copyFrom.TerminalArrangementManager.252": "true",
+    "RunOnceActivity.git.unshallow": "true",
     "RunOnceActivity.typescript.service.memoryLimit.init": "true",
     "com.intellij.ml.llm.matterhorn.ej.ui.settings.DefaultModelSelectionForGA.v1": "true",
+    "git-widget-placeholder": "main",
     "junie.onboarding.icon.badge.shown": "true",
     "last_opened_file_path": "/Applications/XAMPP/xamppfiles/htdocs/github/poketop-remake",
     "node.js.detected.package.eslint": "true",
@@ -67,6 +84,7 @@
       <updated>1797632712079</updated>
       <workItem from="1797632713903" duration="49000" />
       <workItem from="1797636896675" duration="688000" />
+      <workItem from="1797638000537" duration="7351000" />
     </task>
     <servers />
   </component>
